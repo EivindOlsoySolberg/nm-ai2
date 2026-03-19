@@ -1,0 +1,57 @@
+{
+  "info": {
+    "name": "Tripletex Agent",
+    "_postman_id": "4d95da42-bf65-4635-a262-69d9f9582f84",
+    "description": "Basic requests for local and remote testing of the Tripletex competition agent.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/health",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "health"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Solve",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{agent_api_key}}",
+            "type": "text",
+            "disabled": true
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"prompt\": \"Opprett en ansatt med navn Ola Nordmann og e-post ola@example.org\",\n  \"files\": [],\n  \"tripletex_credentials\": {\n    \"base_url\": \"{{tripletex_base_url}}\",\n    \"session_token\": \"{{tripletex_session_token}}\"\n  }\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/solve",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "solve"
+          ]
+        }
+      }
+    }
+  ]
+}

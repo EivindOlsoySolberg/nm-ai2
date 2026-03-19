@@ -28,7 +28,7 @@ Flyt:
 
 ## Modellvalg
 
-Standardmodellen er `gpt-5.2`, konfigurert via `OPENAI_MODEL`.
+Standardmodellen er `gpt-5.4`, konfigurert via `OPENAI_MODEL`.
 
 Begrunnelse:
 
@@ -61,7 +61,7 @@ TRIPLETEX_AGENT_API_KEY=
 TRIPLETEX_VERIFY_TLS=true
 OPENAI_API_KEY=
 OPENAI_BASE_URL=https://api.openai.com/v1
-OPENAI_MODEL=gpt-5.2
+OPENAI_MODEL=gpt-5.4
 OPENAI_TIMEOUT_SECONDS=45
 TRIPLETEX_TIMEOUT_SECONDS=20
 TRIPLETEX_MAX_RETRIES=1
@@ -129,6 +129,27 @@ Invoke-RestMethod `
   -ContentType 'application/json' `
   -InFile .\fixtures\sample_request.json
 ```
+
+## Postman
+
+Ja, endpointene kan testes med Postman. Jeg bruker vanligvis `pytest`, `httpx` og små smoke-skript her fordi de er enklere å automatisere i terminal, men jeg la også inn en Postman collection du kan importere:
+
+- `postman/tripletex-agent.postman_collection.json`
+- `postman/tripletex-agent.local.postman_environment.json`
+
+Collectionen inneholder:
+
+- `GET /health`
+- `POST /solve`
+
+Sett disse variablene i Postman-environmentet:
+
+- `base_url`
+- `agent_api_key`
+- `tripletex_base_url`
+- `tripletex_session_token`
+
+Hvis du vil teste lokalt, peker `base_url` som standard til `http://127.0.0.1:8000`.
 
 ## Viktige designvalg
 
