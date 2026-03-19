@@ -1,11 +1,50 @@
 # Tripletex Agent
 
-Selvstendig prosjektmappe for Tripletex-konkurransen. All kode, tester og fixtures ligger her.
+AI-agent for Tripletex-konkurransen med modulr arkitektur, LLM-basert planlegging og en kontrollert execution engine.
+
+## Arkitektur
+
+Koden er delt i klare lag:
+
+- `app/domain/`: domeneobjekter og feilklasser
+- `app/files/`: decoding av base64, PDF-tekstuttrekk og image-vedlegg
+- `app/llm/`: strukturert OpenAI-planlegger via Responses API
+- `app/planning/`: planbygging og deterministisk fallback
+- `app/validation/`: validering av plan og selektiv verifisering
+- `app/api/`: Tripletex-klient med auth, retry og feilparsing
+- `app/execution/`: execution engine som bruker ids fra tidligere steg
+- `app/application/`: orkestrering fra request til ferdig solve
+- `app/main.py`: FastAPI-endepunkt
+
+Flyt:
+
+1. `/solve` mottar prompt, filer og Tripletex-credentials
+2. filer dekodes og tekstuttrekk/vision-input klargjores
+3. LLM lager en strukturert execution plan
+4. fallback-planlegger tar over hvis LLM ikke er tilgjengelig
+5. planen valideres
+6. execution engine kjorer plansteg med Tripletex-klienten
+7. responsen returnerer alltid `{"status":"completed"}`
+
+## Modellvalg
+
+Standardmodellen er `gpt-5.2`, konfigurert via `OPENAI_MODEL`.
+
+Begrunnelse:
+
+- GPT-5-serien er OpenAIs anbefalte modellfamilie for avanserte agentiske arbeidsflyter og strukturert output
+- Responses API med `json_schema` gir streng, maskinlesbar planoutput
+- image-input kan sendes inn direkte i samme planning request for vedlegg som er bilder
+
+Kilder:
+
+- OpenAI Structured Outputs: https://platform.openai.com/docs/guides/structured-outputs
+- OpenAI API reference for JSON schema output: https://platform.openai.com/docs/api-reference/chat/create-chat-completion
 
 ## Kom i gang
 
 ```powershell
-cd C:\Users\amand\NMiAI\nm-ai2\Tripletex
+cd C:\Users\47984\nm-ai2\Tripletex
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -e .[dev]
@@ -13,38 +52,75 @@ pytest
 uvicorn app.main:app --reload
 ```
 
-Kopier eventuelt `.env.example` til `.env` hvis du vil beskytte `/solve` med API-nokkel.
+## Miljovariabler
 
-## Struktur
+Eksempel finnes i `.env.example`.
 
-- `app/main.py`: FastAPI-app og `/solve`
-- `app/parser.py`: Regelstyrt prompt-parser
-- `app/planner.py`: Mapper parsed intent til workflow
-- `app/workflows/`: Deterministiske Tripletex-workflows
-- `app/clients/tripletex.py`: API-klient og auth
-- `tests/`: Lokale tester
-- `fixtures/`: Testpayloads
+```text
+TRIPLETEX_AGENT_API_KEY=
+TRIPLETEX_VERIFY_TLS=true
+OPENAI_API_KEY=
+OPENAI_BASE_URL=https://api.openai.com/v1
+OPENAI_MODEL=gpt-5.2
+OPENAI_TIMEOUT_SECONDS=45
+TRIPLETEX_TIMEOUT_SECONDS=20
+TRIPLETEX_MAX_RETRIES=1
+```
 
-## Nåværende dekning
+## Stottede task-monstrer
 
-Denne versjonen er en testbar baseline:
+Den nye kjernen dekker eksplisitt:
 
-- `create_employee`
-- `update_employee`
-- `create_customer`
-- `update_customer`
-- `create_product`
-- `create_project`
-- `create_department`
-- `create_order`
-- `create_invoice`
-- `create_travel_expense`
-- `delete_travel_expense`
-- `delete_voucher`
+- create employee
+- update employee
+- create customer
+- update customer
+- create product
+- create project
+- create department
+- create order
+- create invoice
+- create payment via voucher workflow
+- create travel expense
+- update travel expense
+- delete travel expense
+- delete voucher
 
-Den er laget for å være lett å utvide med flere workflows uten å flytte kode ut av denne mappa.
+Planlaget stotter ogsa multi-step linking, for eksempel:
 
-## Rask test med fixture
+- `ensure customer`
+- `ensure product`
+- `create order`
+- `create invoice`
+
+## Filer og vedlegg
+
+Vedlegg behandles slik:
+
+- `text/*`: tekst leses direkte
+- `application/pdf`: tekst trekkes ut med `pypdf`
+- `image/*`: sendes videre som data URL til LLM-planleggeren
+
+Dette gir en enkel, utvidbar bane for PDF og bildeforstaelse uten aa blande parsing og execution.
+
+## Testing
+
+Testene dekker ende-til-ende-flyter med mocket Tripletex transport:
+
+- employee
+- invoice
+- payment
+- project
+
+Kjor:
+
+```powershell
+pytest
+```
+
+## Lokale fixture-kall
+
+Eksempel mot lokal server:
 
 ```powershell
 Invoke-RestMethod `
@@ -54,41 +130,11 @@ Invoke-RestMethod `
   -InFile .\fixtures\sample_request.json
 ```
 
-Merk:
-- `sample_request.json` er en enkel ansatt-test.
-- `sample_order_request.json` er en bedre lokal smoke-test enn faktura akkurat nå.
-- Sandboxen din ser ut til å mangle bankkonto-oppsett for faktisk fakturaopprettelse, så lokale invoice-feil kan komme fra sandboxoppsettet og ikke nødvendigvis fra agenten.
+## Viktige designvalg
 
-## Cloud Run
-
-Fra `Tripletex/` kan du deploye til Google Cloud Run:
-
-```bash
-gcloud run deploy tripletex-agent \
-  --source . \
-  --region europe-north1 \
-  --allow-unauthenticated
-```
-
-Test etter deploy:
-
-```bash
-curl https://YOUR_CLOUD_RUN_URL/health
-```
-
-Submit denne URL-en til konkurransen:
-
-```text
-https://YOUR_CLOUD_RUN_URL/solve
-```
-
-## Optional LLM Parser
-
-Regel-parseren fungerer uten ekstern modell, men du kan gi agenten bredere task-forstaelse ved aa sette:
-
-```text
-OPENAI_API_KEY=...
-OPENAI_MODEL=gpt-5-mini
-```
-
-Da prover agenten en strukturert OpenAI-parser forst og faller tilbake til regel-parseren hvis LLM-kallet feiler eller mangler nokkel.
+- prompten kalles aldri direkte mot Tripletex API
+- LLM lager kun plan, ikke HTTP-kall
+- executor bruker ids fra tidligere responses for aa unnga ekstra GETs
+- delete-operasjoner er idempotente nok til aa unnga unodige 4xx
+- verifisering er minimal som standard, men kan slas pa per steg eller per plan
+- fallback-planleggeren gir grunnleggende robusthet hvis LLM eller API-nokkel mangler
