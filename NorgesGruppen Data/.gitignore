@@ -1,0 +1,11 @@
+artifacts/
+data/
+outputs/
+runs/
+weights/
+__pycache__/
+*.pt
+*.pth
+*.onnx
+*.safetensors
+*.npy
