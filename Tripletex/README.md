@@ -142,6 +142,11 @@ Collectionen inneholder:
 - `GET /health`
 - `POST /solve`
 
+Den har også innebygde Postman-tester som verifiserer:
+
+- at `GET /health` svarer `200` og returnerer `{"status":"ok"}`
+- at `POST /solve` svarer `200` og returnerer nøyaktig `{"status":"completed"}`
+
 Sett disse variablene i Postman-environmentet:
 
 - `base_url`

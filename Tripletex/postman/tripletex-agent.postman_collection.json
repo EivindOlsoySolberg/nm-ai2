@@ -8,6 +8,24 @@
   "item": [
     {
       "name": "Health",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Health returns 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Health payload contains status ok\", function () {",
+              "    var body = pm.response.json();",
+              "    pm.expect(body.status).to.eql(\"ok\");",
+              "});"
+            ]
+          }
+        }
+      ],
       "request": {
         "method": "GET",
         "header": [],
@@ -24,6 +42,29 @@
     },
     {
       "name": "Solve",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Solve returns 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Solve payload contains completed status\", function () {",
+              "    var body = pm.response.json();",
+              "    pm.expect(body.status).to.eql(\"completed\");",
+              "});",
+              "",
+              "pm.test(\"Solve payload only returns status\", function () {",
+              "    var body = pm.response.json();",
+              "    pm.expect(Object.keys(body).sort()).to.eql([\"status\"]);",
+              "});"
+            ]
+          }
+        }
+      ],
       "request": {
         "method": "POST",
         "header": [
