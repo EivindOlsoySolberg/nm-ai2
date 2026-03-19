@@ -7,11 +7,14 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 class TaskType(str, Enum):
     CREATE_EMPLOYEE = "create_employee"
     UPDATE_EMPLOYEE = "update_employee"
+    DELETE_EMPLOYEE = "delete_employee"
     CREATE_CUSTOMER = "create_customer"
     UPDATE_CUSTOMER = "update_customer"
+    DELETE_CUSTOMER = "delete_customer"
     CREATE_PRODUCT = "create_product"
     CREATE_PROJECT = "create_project"
     CREATE_DEPARTMENT = "create_department"
+    DELETE_DEPARTMENT = "delete_department"
     CREATE_ORDER = "create_order"
     CREATE_INVOICE = "create_invoice"
     CREATE_PAYMENT = "create_payment"
@@ -19,6 +22,7 @@ class TaskType(str, Enum):
     UPDATE_TRAVEL_EXPENSE = "update_travel_expense"
     DELETE_TRAVEL_EXPENSE = "delete_travel_expense"
     DELETE_VOUCHER = "delete_voucher"
+    CORRECTIONS = "corrections"
     UNSUPPORTED = "unsupported"
 
 

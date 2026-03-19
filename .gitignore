@@ -21,3 +21,4 @@ htmlcov/
 # IDEs
 .vscode/
 .idea/
+Tripletex/tripletex_agent.egg-info/

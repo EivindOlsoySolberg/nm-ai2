@@ -32,6 +32,11 @@ def build_transport(call_log: list) -> httpx.MockTransport:
             payload = json.loads(request.content.decode("utf-8"))
             return httpx.Response(200, json={"value": {"id": 1001, **payload}})
 
+        if request.method == "DELETE" and request.url.path.startswith("/v2/ledger/voucher/"):
+            return httpx.Response(204, content=b"")
+        if request.method == "DELETE" and request.url.path.startswith("/v2/travelExpense/"):
+            return httpx.Response(204, content=b"")
+
         return httpx.Response(404, json={"error": {"message": "not found"}})
 
     return httpx.MockTransport(handler)
@@ -74,9 +79,7 @@ def test_solve_invoice_flow() -> None:
     _post_solve(client, 'Create invoice for customer "Acme AS" with product "Consulting" 1500')
 
     assert [(entry["method"], entry["path"]) for entry in call_log] == [
-        ("GET", "/v2/customer"),
         ("POST", "/v2/customer"),
-        ("GET", "/v2/product"),
         ("POST", "/v2/product"),
         ("POST", "/v2/order"),
         ("POST", "/v2/invoice"),
@@ -105,8 +108,31 @@ def test_solve_project_flow() -> None:
     _post_solve(client, 'Lag prosjekt "Nytt HQ" for kunde "Acme AS"')
 
     assert [(entry["method"], entry["path"]) for entry in call_log] == [
-        ("GET", "/v2/customer"),
         ("POST", "/v2/customer"),
         ("POST", "/v2/project"),
     ]
+    app.dependency_overrides.clear()
+
+
+def test_solve_corrections_invoice_flow() -> None:
+    call_log = []
+    settings.openai_api_key = None
+    app.dependency_overrides[get_client_transport] = lambda: build_transport(call_log)
+    client = TestClient(app)
+
+    _post_solve(client, "Korriger faktura 42 med beløp 500")
+
+    assert [(entry["method"], entry["path"]) for entry in call_log] == [("POST", "/v2/ledger/voucher")]
+    app.dependency_overrides.clear()
+
+
+def test_solve_corrections_voucher_flow() -> None:
+    call_log = []
+    settings.openai_api_key = None
+    app.dependency_overrides[get_client_transport] = lambda: build_transport(call_log)
+    client = TestClient(app)
+
+    _post_solve(client, "Slett feil bilag 99")
+
+    assert [(entry["method"], entry["path"]) for entry in call_log] == [("DELETE", "/v2/ledger/voucher/99")]
     app.dependency_overrides.clear()

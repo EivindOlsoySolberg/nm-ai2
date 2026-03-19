@@ -1,6 +1,6 @@
 import re
 import unicodedata
-from datetime import date
+from datetime import date, timedelta
 from typing import Dict, List, Optional, Tuple
 
 from app.domain.models import (
@@ -34,21 +34,24 @@ CREATE_WORDS = [
     "criar",
     "erstellen",
     "creer",
+    "skapa",
+    "opret",
+    "maak",
 ]
-UPDATE_WORDS = ["oppdater", "endre", "set", "update", "actualizar", "aktualisieren", "mettre"]
-DELETE_WORDS = ["slett", "fjern", "delete", "remove", "borrar", "supprimer", "loschen"]
-PAYMENT_WORDS = ["betaling", "payment", "payer", "pagamento", "pago", "zahlung"]
+UPDATE_WORDS = ["oppdater", "endre", "set", "update", "actualizar", "aktualisieren", "mettre", "uppdatera", "opdater"]
+DELETE_WORDS = ["slett", "fjern", "delete", "remove", "borrar", "supprimer", "loschen", "ta bort", "slet", "verwijder"]
+PAYMENT_WORDS = ["betaling", "payment", "payer", "pagamento", "pago", "zahlung", "betalning", "betaling"]
 
 ENTITY_MAP = {
-    "employee": ["ansatt", "employee", "empleado", "mitarbeiter", "employe"],
-    "customer": ["kunde", "customer", "cliente", "client"],
-    "product": ["produkt", "product", "producto", "produto"],
-    "project": ["prosjekt", "project", "proyecto", "projekt", "projet"],
-    "department": ["avdeling", "department", "departamento", "abteilung", "departement"],
-    "invoice": ["faktura", "invoice", "factura", "rechnung", "facture"],
-    "order": ["ordre", "order", "pedido", "bestellung", "commande"],
-    "travelExpense": ["reiseregning", "travel expense", "expense report", "utlegg", "spesen"],
-    "voucher": ["bilag", "voucher", "ledger", "journal"],
+    "employee": ["ansatt", "employee", "empleado", "mitarbeiter", "angestellte", "employe", "medarbeider", "ansatte"],
+    "customer": ["kunde", "customer", "cliente", "client", "kund", "klient"],
+    "product": ["produkt", "product", "producto", "produto", "artikel", "vare"],
+    "project": ["prosjekt", "project", "proyecto", "projekt", "projet", "proyek"],
+    "department": ["avdeling", "department", "departamento", "abteilung", "departement", "afdeling"],
+    "invoice": ["faktura", "invoice", "factura", "rechnung", "facture", "fatura", "fakturera"],
+    "order": ["ordre", "order", "pedido", "bestellung", "commande", "bestilling", "ordine"],
+    "travelExpense": ["reiseregning", "travel expense", "expense report", "utlegg", "spesen", "reisekostnader", "reseersattning"],
+    "voucher": ["bilag", "voucher", "ledger", "journal", "postering", "kontering"],
 }
 
 
@@ -59,6 +62,34 @@ def _normalize(text: str) -> str:
 
 def _contains_any(text: str, words: List[str]) -> bool:
     return any(word in text for word in words)
+
+
+CORRECTION_RE = re.compile(
+    r"\b(?:" + "|".join(re.escape(w) for w in [
+        "korriger",
+        "rettelse",
+        "korreksjon",
+        "correct",
+        "correction",
+        "corregir",
+        "korrigera",
+        "storno",
+        "reverser",
+        "reverse",
+        "kreditnota",
+        "credit note",
+        "annuller",
+        "cancel",
+        "feil",
+        "error",
+    ]) + r")\b"
+)
+
+
+def _contains_any_word(text: str, words: List[str]) -> bool:
+    """Word-boundary aware matching to avoid substring false positives."""
+    pattern = re.compile(r"\b(?:" + "|".join(re.escape(w) for w in words) + r")\b")
+    return bool(pattern.search(text))
 
 
 def _extract_email(prompt: str) -> Optional[str]:
@@ -159,6 +190,9 @@ def _split_name(name: Optional[str], email: Optional[str]) -> Tuple[str, str]:
 
 
 def _entity_from_prompt(normalized_prompt: str) -> Optional[str]:
+    if CORRECTION_RE.search(normalized_prompt):
+        return "correction"
+
     if _contains_any(normalized_prompt, PAYMENT_WORDS):
         return "payment"
 
@@ -331,13 +365,12 @@ class RuleFallbackPlanner:
                 steps.append(
                     _step(
                         "customer_main",
-                        PlanAction.ENSURE_ENTITY,
+                        PlanAction.CREATE_ENTITY,
                         ResourceType.CUSTOMER,
-                        lookup={"name": customer_name},
                         payload={"name": customer_name, "isCustomer": True},
                     )
                 )
-            payload = {"name": project_name}
+            payload = {"name": project_name, "startDate": observed_date}
             if customer_name:
                 payload["customer"] = {"id": "ref:customer_main"}
             steps.append(
@@ -376,7 +409,7 @@ class RuleFallbackPlanner:
             )
 
         if entity == "travelExpense" and _contains_any(normalized, DELETE_WORDS):
-            expense_id = _extract_number_after(task_prompt, ENTITY_MAP["travelExpense"]) or int(amount or 0)
+            expense_id = _extract_number_after(task_prompt, ENTITY_MAP["travelExpense"])
             return TaskPlan(
                 task_type=TaskType.DELETE_TRAVEL_EXPENSE,
                 summary="Delete travel expense",
@@ -386,7 +419,7 @@ class RuleFallbackPlanner:
                         "travel_expense_delete",
                         PlanAction.DELETE_ENTITY,
                         ResourceType.TRAVEL_EXPENSE,
-                        lookup={"id": expense_id} if expense_id else {},
+                        lookup={"id": expense_id} if expense_id is not None else {},
                     )
                 ],
             )
@@ -430,7 +463,7 @@ class RuleFallbackPlanner:
             )
 
         if entity == "voucher" and _contains_any(normalized, DELETE_WORDS):
-            voucher_id = _extract_number_after(task_prompt, ENTITY_MAP["voucher"]) or int(amount or 0)
+            voucher_id = _extract_number_after(task_prompt, ENTITY_MAP["voucher"])
             return TaskPlan(
                 task_type=TaskType.DELETE_VOUCHER,
                 summary="Delete voucher",
@@ -440,7 +473,7 @@ class RuleFallbackPlanner:
                         "voucher_delete",
                         PlanAction.DELETE_ENTITY,
                         ResourceType.VOUCHER,
-                        lookup={"id": voucher_id} if voucher_id else {},
+                        lookup={"id": voucher_id} if voucher_id is not None else {},
                     )
                 ],
             )
@@ -470,19 +503,18 @@ class RuleFallbackPlanner:
         if entity in {"order", "invoice"}:
             customer_name = _extract_named_entity(task_prompt, ENTITY_MAP["customer"]) or "Unknown Customer"
             product_name = _extract_named_entity(task_prompt, ENTITY_MAP["product"]) or "Generic Product"
+            due_date = (date.today() + timedelta(days=30)).isoformat()
             steps = [
                 _step(
                     "customer_main",
-                    PlanAction.ENSURE_ENTITY,
+                    PlanAction.CREATE_ENTITY,
                     ResourceType.CUSTOMER,
-                    lookup={"name": customer_name},
                     payload={"name": customer_name, "isCustomer": True},
                 ),
                 _step(
                     "product_main",
-                    PlanAction.ENSURE_ENTITY,
+                    PlanAction.CREATE_ENTITY,
                     ResourceType.PRODUCT,
-                    lookup={"name": product_name},
                     payload={
                         "name": product_name,
                         "priceExcludingVatCurrency": amount if amount is not None else 0.0,
@@ -511,7 +543,7 @@ class RuleFallbackPlanner:
                             "customer": {"id": "ref:customer_main"},
                             "orders": [{"id": "ref:order_main"}],
                             "invoiceDate": observed_date,
-                            "invoiceDueDate": observed_date,
+                            "invoiceDueDate": due_date,
                         },
                         depends_on=["customer_main", "order_main"],
                     )
@@ -527,6 +559,104 @@ class RuleFallbackPlanner:
                 confidence=0.70,
                 verification_mode=VerificationMode.MINIMAL,
                 steps=steps,
+            )
+
+        if entity == "correction":
+            # Determine what is being corrected and route accordingly
+            sub_entity = None
+            for candidate in ["invoice", "voucher", "employee", "customer", "order"]:
+                if _contains_any(normalized, ENTITY_MAP.get(candidate, [])):
+                    sub_entity = candidate
+                    break
+
+            if sub_entity == "invoice":
+                invoice_id = _extract_number_after(task_prompt, ENTITY_MAP["invoice"])
+                payload: Dict[str, object] = {"description": "Correction", "voucherDate": observed_date}
+                if amount is not None:
+                    payload["amount"] = amount
+                if invoice_id is not None:
+                    payload["invoiceNumber"] = invoice_id
+                return TaskPlan(
+                    task_type=TaskType.CORRECTIONS,
+                    summary="Correct invoice via credit voucher",
+                    confidence=0.60,
+                    steps=[
+                        _step(
+                            "correction_voucher",
+                            PlanAction.CREATE_VOUCHER,
+                            ResourceType.VOUCHER,
+                            payload=payload,
+                        )
+                    ],
+                    notes=["Fallback planner mapped correction intent to a credit voucher workflow."],
+                )
+
+            if sub_entity == "voucher":
+                voucher_id = _extract_number_after(task_prompt, ENTITY_MAP["voucher"])
+                return TaskPlan(
+                    task_type=TaskType.CORRECTIONS,
+                    summary="Delete incorrect voucher",
+                    confidence=0.58,
+                    steps=[
+                        _step(
+                            "voucher_delete",
+                            PlanAction.DELETE_ENTITY,
+                            ResourceType.VOUCHER,
+                            lookup={"id": voucher_id} if voucher_id is not None else {},
+                        )
+                    ],
+                    notes=["Fallback planner mapped correction intent to voucher deletion."],
+                )
+
+            if sub_entity in {"employee", "customer"}:
+                resource = ResourceType.EMPLOYEE if sub_entity == "employee" else ResourceType.CUSTOMER
+                full_name = _extract_person_name(task_prompt) if sub_entity == "employee" else None
+                name = full_name or _extract_named_entity(task_prompt, ENTITY_MAP.get(sub_entity, [])) or _extract_quoted(task_prompt) or "Unknown"
+                update_payload: Dict[str, object] = {}
+                if email:
+                    update_payload["email"] = email
+                if phone:
+                    key = "mobilePhoneNumber" if sub_entity == "employee" else "phoneNumber"
+                    update_payload[key] = phone
+                if sub_entity == "employee":
+                    first_name, last_name = _split_name(name, email)
+                    lookup: Dict[str, object] = {"firstName": first_name, "lastName": last_name}
+                else:
+                    lookup = {"name": name}
+                if not update_payload:
+                    update_payload = {"name": name}
+                return TaskPlan(
+                    task_type=TaskType.CORRECTIONS,
+                    summary="Correct {0} record".format(sub_entity),
+                    confidence=0.60,
+                    steps=[
+                        _step(
+                            "correction_update",
+                            PlanAction.UPDATE_ENTITY,
+                            resource,
+                            lookup=lookup,
+                            payload=update_payload,
+                        )
+                    ],
+                )
+
+            # Generic correction: create a reversal voucher
+            payload = {"description": "Correction entry", "voucherDate": observed_date}
+            if amount is not None:
+                payload["amount"] = amount
+            return TaskPlan(
+                task_type=TaskType.CORRECTIONS,
+                summary="Generic correction voucher",
+                confidence=0.50,
+                steps=[
+                    _step(
+                        "correction_voucher",
+                        PlanAction.CREATE_VOUCHER,
+                        ResourceType.VOUCHER,
+                        payload=payload,
+                    )
+                ],
+                notes=["Fallback planner used generic voucher for unspecified correction."],
             )
 
         return TaskPlan(

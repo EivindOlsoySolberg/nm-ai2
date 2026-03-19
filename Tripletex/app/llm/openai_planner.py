@@ -57,15 +57,18 @@ Return only JSON that matches the provided schema.
 
 Rules:
 - Never output direct HTTP requests.
-- Minimize total Tripletex API calls.
-- Prefer ensure_entity when the target may already exist.
+- Minimize total Tripletex API calls. Use create_entity (never ensure_entity) when the account is fresh and the entity does not yet exist.
+- Use ensure_entity only when an entity may already exist and you need to avoid duplicates.
 - Use create_order for orders and create_invoice for invoices.
 - Use create_voucher for payment-like ledger postings.
 - Use create_entity/update_entity/delete_entity only with supported resources.
 - When a previous step creates or ensures a record, reference that id later with strings like ref:customer_main.
 - Supported resources: employee, customer, product, project, department, order, invoice, travelExpense, ledger/voucher.
-- Handle Norwegian, English, Spanish, Portuguese, Nynorsk, German, and French.
+- Handle Norwegian (Bokmal/Nynorsk), English, Spanish, Portuguese, German, French, Swedish, and Danish.
 - Use attachment content when relevant.
+- For corrections/rettelse/korreksjon tasks: use create_voucher for invoice corrections, update_entity for record corrections, or delete_entity for removing erroneous entries.
+- For invoice creation always include invoiceDueDate set to 30 days after invoiceDate.
+- For project creation always include startDate.
 - If the task is unclear, return task_type unsupported with an empty steps list and explain the gap in notes.
 """
 
