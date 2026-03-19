@@ -24,9 +24,14 @@ ACTION_RESOURCE_RULES = {
     PlanAction.UPDATE_ENTITY: {
         ResourceType.EMPLOYEE,
         ResourceType.CUSTOMER,
+        ResourceType.PROJECT,
+        ResourceType.DEPARTMENT,
         ResourceType.TRAVEL_EXPENSE,
     },
     PlanAction.DELETE_ENTITY: {
+        ResourceType.EMPLOYEE,
+        ResourceType.CUSTOMER,
+        ResourceType.DEPARTMENT,
         ResourceType.TRAVEL_EXPENSE,
         ResourceType.VOUCHER,
     },
