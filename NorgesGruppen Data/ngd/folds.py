@@ -87,6 +87,7 @@ def write_fold_manifests(
     splits_root = root_dir / "data" / "splits"
     splits_root.mkdir(parents=True, exist_ok=True)
 
+    nc = len(category_names)
     names_lines = [f"  {category_id}: {category_names[category_id]}" for category_id in sorted(category_names)]
 
     for val_fold_index, val_image_ids in enumerate(folds):
@@ -117,6 +118,7 @@ def write_fold_manifests(
             f"path: {str(root_dir.resolve()).replace('\\', '/')}",
             f"train: {str((fold_dir / 'train.txt').resolve()).replace('\\', '/')}",
             f"val: {str((fold_dir / 'val.txt').resolve()).replace('\\', '/')}",
+            f"nc: {nc}",
             "names:",
             *names_lines,
         ]
