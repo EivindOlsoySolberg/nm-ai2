@@ -32,6 +32,7 @@ ACTION_RESOURCE_RULES = {
     },
     PlanAction.CREATE_ORDER: {ResourceType.ORDER},
     PlanAction.CREATE_INVOICE: {ResourceType.INVOICE},
+    PlanAction.CREATE_CREDIT_NOTE: {ResourceType.INVOICE},
     PlanAction.CREATE_VOUCHER: {ResourceType.VOUCHER},
 }
 
@@ -65,6 +66,7 @@ class PlanValidator:
                 PlanAction.UPDATE_ENTITY,
                 PlanAction.CREATE_ORDER,
                 PlanAction.CREATE_INVOICE,
+                PlanAction.CREATE_CREDIT_NOTE,
                 PlanAction.CREATE_VOUCHER,
             } and not step.payload:
                 raise PlanValidationError(

@@ -17,6 +17,7 @@ class ExecutionVerifier:
             PlanAction.UPDATE_ENTITY,
             PlanAction.CREATE_ORDER,
             PlanAction.CREATE_INVOICE,
+            PlanAction.CREATE_CREDIT_NOTE,
             PlanAction.CREATE_VOUCHER,
         }:
             return False

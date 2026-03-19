@@ -14,6 +14,16 @@ def test_employee_prompt_maps_to_create_employee_plan() -> None:
     assert plan.steps[0].payload["firstName"] == "Ola"
 
 
+def test_employee_with_admin_role_sets_flag() -> None:
+    plan = RuleFallbackPlanner().build_plan(
+        "Opprett en ansatt med navn Ola Nordmann, ola@example.org. Han skal være kontoadministrator.",
+        [],
+    )
+
+    assert plan.task_type == TaskType.CREATE_EMPLOYEE
+    assert plan.steps[0].payload.get("isAccountAdministrator") is True
+
+
 def test_invoice_prompt_builds_linked_multi_step_plan() -> None:
     plan = RuleFallbackPlanner().build_plan(
         'Create invoice for customer "Acme AS" with product "Consulting" 1500',
@@ -40,6 +50,18 @@ def test_payment_prompt_maps_to_voucher_workflow() -> None:
     assert plan.steps[0].action == PlanAction.CREATE_VOUCHER
     assert plan.steps[0].resource == ResourceType.VOUCHER
     assert plan.steps[0].payload["invoiceNumber"] == 42
+
+
+def test_credit_note_prompt_maps_to_credit_note_workflow() -> None:
+    plan = RuleFallbackPlanner().build_plan(
+        "Opprett kreditnota for faktura 101",
+        [],
+    )
+
+    assert plan.task_type == TaskType.CREATE_CREDIT_NOTE
+    assert plan.steps[0].action == PlanAction.CREATE_CREDIT_NOTE
+    assert plan.steps[0].resource == ResourceType.INVOICE
+    assert plan.steps[0].payload["invoiceId"] == 101
 
 
 def test_project_prompt_ensures_customer_before_project() -> None:

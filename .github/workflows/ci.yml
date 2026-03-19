@@ -20,8 +20,15 @@ jobs:
           python-version: "3.11"
           cache: "pip"
 
-      - name: Install dependencies
+      - name: Install root dependencies
         run: pip install -r requirements.txt
 
-      - name: Run tests
+      - name: Run root tests
+        run: pytest
+
+      - name: Install Tripletex agent dependencies
+        run: pip install -e "Tripletex[dev]"
+
+      - name: Run Tripletex agent tests
+        working-directory: Tripletex
         run: pytest
