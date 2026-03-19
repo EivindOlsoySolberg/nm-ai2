@@ -45,6 +45,15 @@ python main.py
 pytest
 ```
 
+## Aktiver kode-skanning (CodeQL)
+
+For at CodeQL-analysen skal fungere, må kode-skanning aktiveres i repository-innstillingene:
+
+1. Gå til **Settings** → **Security** → **Code security and analysis**
+2. Aktiver **Code scanning**
+
+Uten dette vil CodeQL-workflowen feile med meldingen _"Code scanning is not enabled for this repository"_.
+
 ## Neste steg
 
 - Legg til forretningslogikk i `main.py` eller nye moduler
