@@ -21,3 +21,13 @@ htmlcov/
 # IDEs
 .vscode/
 .idea/
+
+# Astar Island experiment artifacts
+Astar Island/astar/data/cache/*
+!Astar Island/astar/data/cache/.gitkeep
+Astar Island/astar/data/predictions/*
+!Astar Island/astar/data/predictions/.gitkeep
+Astar Island/astar/data/reports/*
+!Astar Island/astar/data/reports/.gitkeep
+Astar Island/astar/data/runs/*
+!Astar Island/astar/data/runs/.gitkeep
