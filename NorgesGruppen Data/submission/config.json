@@ -9,7 +9,7 @@
   "cross_class_nms_iou": 0.9,
   "tile_enabled": true,
   "tile_trigger_long_side": 1800,
-  "tile_size": 1536,
+  "tile_size": 1280,
   "tile_overlap": 0.2,
   "full_image_enabled": true,
   "use_fp16": true

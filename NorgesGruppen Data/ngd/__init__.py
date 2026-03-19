@@ -6,4 +6,5 @@ __all__ = [
     "metrics",
     "reference",
     "submission",
+    "utils",
 ]
