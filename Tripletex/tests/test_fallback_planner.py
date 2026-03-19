@@ -53,3 +53,16 @@ def test_project_prompt_ensures_customer_before_project() -> None:
     assert plan.steps[0].resource == ResourceType.CUSTOMER
     assert plan.steps[1].resource == ResourceType.PROJECT
     assert plan.steps[1].payload["customer"]["id"] == "ref:customer_main"
+
+
+def test_project_prompt_extracts_org_number_and_project_manager_email() -> None:
+    plan = RuleFallbackPlanner().build_plan(
+        'Create the project "Analysis Oakwood" linked to the customer Oakwood Ltd (org no. 849612913). The project manager is Lucy Taylor (lucy.taylor@example.org).',
+        [],
+    )
+
+    assert plan.task_type == TaskType.CREATE_PROJECT
+    assert plan.steps[0].lookup["organizationNumber"] == "849612913"
+    assert plan.steps[0].payload["name"] == "Oakwood Ltd"
+    assert plan.steps[1].payload["projectManager"]["email"] == "lucy.taylor@example.org"
+    assert "startDate" in plan.steps[1].payload

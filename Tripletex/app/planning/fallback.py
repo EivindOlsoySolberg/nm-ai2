@@ -21,6 +21,7 @@ ISO_DATE_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
 LOCAL_DATE_RE = re.compile(r"\b(\d{2})[./](\d{2})[./](\d{4})\b")
 NUMBER_RE = re.compile(r"(\d+(?:[.,]\d{1,2})?)")
 QUOTED_RE = re.compile(r"['\"]([^'\"]+)['\"]")
+ORG_NO_RE = re.compile(r"(?:org(?:anization)?\s*(?:no|number|nr)|orgnr)[\s.:]*([0-9]{9})", re.IGNORECASE)
 
 CREATE_WORDS = [
     "opprett",
@@ -90,6 +91,13 @@ def _extract_amount(prompt: str) -> Optional[float]:
     return float(matches[-1].replace(",", "."))
 
 
+def _extract_org_number(prompt: str) -> Optional[str]:
+    match = ORG_NO_RE.search(prompt)
+    if match:
+        return match.group(1)
+    return None
+
+
 def _extract_number_after(prompt: str, keywords: List[str]) -> Optional[int]:
     normalized = _normalize(prompt)
     pattern = re.compile(
@@ -109,6 +117,7 @@ def _extract_quoted(prompt: str) -> Optional[str]:
 
 
 def _clean_name(value: str) -> str:
+    value = re.sub(r"\(\s*org(?:anization)?\s*(?:no|number|nr)[^)]*\)", "", value, flags=re.IGNORECASE)
     for marker in (" med ", " with ", " som ", " for ", " og ", " and ", ",", "."):
         if marker in value:
             value = value.split(marker, 1)[0]
@@ -124,6 +133,31 @@ def _extract_person_name(prompt: str) -> Optional[str]:
         if match:
             return _clean_name(match.group(1))
     return None
+
+
+def _extract_project_manager(task_prompt: str, email: Optional[str]) -> Optional[Dict[str, object]]:
+    if "project manager" not in _normalize(task_prompt) and "prosjektleder" not in _normalize(task_prompt):
+        return None
+
+    manager_email = email
+    if manager_email:
+        return {"email": manager_email}
+
+    manager_name = _extract_named_entity(task_prompt, ["project manager", "prosjektleder", "manager"])
+    if manager_name:
+        return {"displayName": manager_name}
+    return None
+
+
+def _extract_customer_name(task_prompt: str) -> Optional[str]:
+    org_pattern = re.search(
+        r"(?:customer|kunde)\s+(.+?)\s*\(\s*org(?:anization)?\s*(?:no|number|nr)",
+        task_prompt,
+        re.IGNORECASE,
+    )
+    if org_pattern:
+        return _clean_name(org_pattern.group(1))
+    return _extract_named_entity(task_prompt, ENTITY_MAP["customer"])
 
 
 def _extract_named_entity(prompt: str, keywords: List[str]) -> Optional[str]:
@@ -213,6 +247,7 @@ class RuleFallbackPlanner:
         phone = _extract_phone(task_prompt)
         observed_date = _extract_first_date(task_prompt) or today
         amount = _extract_amount(task_prompt)
+        org_number = _extract_org_number(task_prompt)
 
         if entity == "employee" and _contains_any(normalized, UPDATE_WORDS):
             full_name = _extract_person_name(task_prompt)
@@ -325,28 +360,39 @@ class RuleFallbackPlanner:
 
         if entity == "project":
             project_name = _extract_named_entity(task_prompt, ENTITY_MAP["project"]) or _extract_quoted(task_prompt) or "Unknown Project"
-            customer_name = _extract_named_entity(task_prompt, ENTITY_MAP["customer"])
-            steps = []
+            customer_name = _extract_customer_name(task_prompt)
+            customer_lookup: Dict[str, object] = {}
+            customer_payload: Dict[str, object] = {"isCustomer": True}
             if customer_name:
+                customer_lookup["name"] = customer_name
+                customer_payload["name"] = customer_name
+            if org_number:
+                customer_lookup["organizationNumber"] = org_number
+                customer_payload["organizationNumber"] = org_number
+            steps = []
+            if customer_lookup:
                 steps.append(
                     _step(
                         "customer_main",
                         PlanAction.ENSURE_ENTITY,
                         ResourceType.CUSTOMER,
-                        lookup={"name": customer_name},
-                        payload={"name": customer_name, "isCustomer": True},
+                        lookup=customer_lookup,
+                        payload=customer_payload,
                     )
                 )
-            payload = {"name": project_name}
-            if customer_name:
+            payload = {"name": project_name, "startDate": observed_date}
+            if customer_lookup:
                 payload["customer"] = {"id": "ref:customer_main"}
+            project_manager = _extract_project_manager(task_prompt, email)
+            if project_manager:
+                payload["projectManager"] = project_manager
             steps.append(
                 _step(
                     "project_create",
                     PlanAction.CREATE_ENTITY,
                     ResourceType.PROJECT,
                     payload=payload,
-                    depends_on=["customer_main"] if customer_name else [],
+                    depends_on=["customer_main"] if customer_lookup else [],
                 )
             )
             return TaskPlan(

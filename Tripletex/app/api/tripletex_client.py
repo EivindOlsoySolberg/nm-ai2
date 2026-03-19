@@ -10,10 +10,12 @@ from app.domain.models import ResourceType
 
 QUERYABLE_FIELDS = (
     ("id", "id"),
+    ("organizationNumber", "organizationNumber"),
     ("name", "name"),
     ("email", "email"),
     ("firstName", "firstName"),
     ("lastName", "lastName"),
+    ("displayName", "displayName"),
     ("phoneNumber", "phoneNumber"),
     ("mobilePhoneNumber", "mobilePhoneNumber"),
 )
@@ -142,10 +144,23 @@ class TripletexClient:
         normalized = {key: str(value).strip().lower() for key, value in match_fields.items()}
         exact_matches = []
         for candidate in values:
-            if all(str(candidate.get(key, "")).strip().lower() == expected for key, expected in normalized.items()):
+            candidate_ok = True
+            for key, expected in normalized.items():
+                actual = candidate.get(key)
+                if actual is None and key == "displayName":
+                    actual = candidate.get("displayName")
+                if actual is None:
+                    candidate_ok = False
+                    break
+                if str(actual).strip().lower() != expected:
+                    candidate_ok = False
+                    break
+            if candidate_ok:
                 exact_matches.append(candidate)
 
         if len(exact_matches) == 1:
+            return exact_matches[0]
+        if exact_matches and "organizationNumber" in match_fields:
             return exact_matches[0]
         if len(values) == 1:
             return values[0]

@@ -28,6 +28,91 @@ def _strip_nones(value: Any) -> Any:
     return value
 
 
+def _sanitize_create_payload(step: PlanStep, payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Remove high-risk nested fields that commonly cause validation errors.
+
+    The planner may infer ids from prompt text. For project creation, a raw
+    numeric `projectManager.id` is unsafe unless it was explicitly resolved
+    through a prior reference-aware workflow. Until that workflow exists,
+    prefer omitting that numeric id over sending a likely-invalid value and
+    burning a 422.
+    """
+
+    if step.resource == ResourceType.PROJECT and step.action == PlanAction.CREATE_ENTITY:
+        manager = payload.get("projectManager")
+        original_manager = step.payload.get("projectManager")
+        uses_ref = (
+            isinstance(original_manager, dict)
+            and isinstance(original_manager.get("id"), str)
+            and original_manager["id"].startswith("ref:")
+        )
+        has_raw_numeric_id = isinstance(manager, dict) and isinstance(manager.get("id"), int)
+        if manager and has_raw_numeric_id and not uses_ref:
+            sanitized = dict(payload)
+            sanitized.pop("projectManager", None)
+            return sanitized
+    return payload
+
+
+def _resolve_project_manager(
+    client: TripletexClient,
+    step: PlanStep,
+    payload: Dict[str, Any],
+) -> Dict[str, Any]:
+    if step.resource != ResourceType.PROJECT or step.action != PlanAction.CREATE_ENTITY:
+        return payload
+
+    manager = payload.get("projectManager")
+    if not isinstance(manager, dict):
+        return payload
+
+    manager_id = manager.get("id")
+    if isinstance(manager_id, int):
+        employee = client.find_single(ResourceType.EMPLOYEE, {"id": manager_id})
+    elif isinstance(manager_id, str) and manager_id.isdigit():
+        employee = client.find_single(ResourceType.EMPLOYEE, {"id": int(manager_id)})
+    elif manager.get("email"):
+        employee = client.find_single(ResourceType.EMPLOYEE, {"email": manager["email"]})
+    elif manager.get("displayName"):
+        display_name = str(manager["displayName"]).strip()
+        parts = display_name.split()
+        if len(parts) >= 2:
+            employee = client.find_single(
+                ResourceType.EMPLOYEE,
+                {"firstName": parts[0], "lastName": " ".join(parts[1:])},
+            )
+        else:
+            employee = None
+    else:
+        employee = None
+
+    if employee is None:
+        raise TripletexApiError(
+            422,
+            "Project manager could not be resolved before project creation",
+            details={"field": "projectManager", "message": "No matching employee found"},
+        )
+
+    if not employee.get("employments"):
+        raise TripletexApiError(
+            422,
+            "Project manager is not eligible in this account",
+            details={
+                "field": "projectManager.id",
+                "message": "Employee lacks project manager access in this account",
+                "employee": {
+                    "id": employee.get("id"),
+                    "displayName": employee.get("displayName"),
+                    "email": employee.get("email"),
+                },
+            },
+        )
+
+    resolved = dict(payload)
+    resolved["projectManager"] = {"id": int(employee["id"])}
+    return resolved
+
+
 @dataclass
 class ExecutionContext:
     ids: Dict[str, int] = field(default_factory=dict)
@@ -139,6 +224,8 @@ class ExecutionEngine:
 
     def _create_write_step(self, client: TripletexClient, step: PlanStep, context: ExecutionContext) -> ExecutionStepReport:
         payload = _strip_nones(self._resolve_refs(step.payload, context))
+        payload = _sanitize_create_payload(step, payload)
+        payload = _resolve_project_manager(client, step, payload)
         if step.action == PlanAction.CREATE_ORDER:
             response = client.create_resource(ResourceType.ORDER, payload)
         elif step.action == PlanAction.CREATE_INVOICE:
