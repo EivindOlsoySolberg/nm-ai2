@@ -225,11 +225,28 @@ def _render_observations(observations: list[dict[str, Any]]) -> str:
         return "<div class=\"query-list\"><strong>Observed queries:</strong> <code>None cached locally.</code></div>"
 
     cards = "".join(
-        f"<div class=\"observation-card\">{render_observation_svg(observation)}</div>"
+        _render_observation_card(observation)
         for observation in observations
     )
     return (
         "<div class=\"query-list\"><strong>Observed queries:</strong> "
         "<code>Cached viewport results from /simulate.</code></div>"
         f"<div class=\"observation-strip\">{cards}</div>"
+    )
+
+
+def _render_observation_card(observation: dict[str, Any]) -> str:
+    if "grid" in observation:
+        return f"<div class=\"observation-card\">{render_observation_svg(observation)}</div>"
+
+    viewport = observation.get("viewport", {})
+    viewport_text = (
+        f"viewport=({viewport.get('x', '?')},{viewport.get('y', '?')},"
+        f"{viewport.get('w', '?')},{viewport.get('h', '?')})"
+    )
+    return (
+        "<div class=\"observation-card\">"
+        "<div class=\"panel-title\">Cached observation metadata</div>"
+        f"<div class=\"query-list\"><code>{escape(viewport_text)}</code></div>"
+        "</div>"
     )
