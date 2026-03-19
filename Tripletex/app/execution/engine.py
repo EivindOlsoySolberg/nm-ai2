@@ -143,6 +143,11 @@ class ExecutionEngine:
             response = client.create_resource(ResourceType.ORDER, payload)
         elif step.action == PlanAction.CREATE_INVOICE:
             response = client.create_resource(ResourceType.INVOICE, payload)
+        elif step.action == PlanAction.CREATE_CREDIT_NOTE:
+            invoice_id = payload.pop("invoiceId", None)
+            if invoice_id is None:
+                raise TripletexApiError(400, "create_credit_note step requires invoiceId in payload")
+            response = client.create_credit_note(int(invoice_id), payload)
         elif step.action == PlanAction.CREATE_VOUCHER:
             response = client.create_resource(ResourceType.VOUCHER, payload)
         else:
@@ -170,7 +175,12 @@ class ExecutionEngine:
                 step_report = self._update_entity(client, step, context)
             elif step.action == PlanAction.DELETE_ENTITY:
                 step_report = self._delete_entity(client, step, context)
-            elif step.action in {PlanAction.CREATE_ORDER, PlanAction.CREATE_INVOICE, PlanAction.CREATE_VOUCHER}:
+            elif step.action in {
+                PlanAction.CREATE_ORDER,
+                PlanAction.CREATE_INVOICE,
+                PlanAction.CREATE_CREDIT_NOTE,
+                PlanAction.CREATE_VOUCHER,
+            }:
                 step_report = self._create_write_step(client, step, context)
             else:
                 raise TripletexApiError(500, "Unsupported plan action {0}".format(step.action.value))

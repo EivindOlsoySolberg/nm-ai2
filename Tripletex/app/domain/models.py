@@ -14,6 +14,7 @@ class TaskType(str, Enum):
     CREATE_DEPARTMENT = "create_department"
     CREATE_ORDER = "create_order"
     CREATE_INVOICE = "create_invoice"
+    CREATE_CREDIT_NOTE = "create_credit_note"
     CREATE_PAYMENT = "create_payment"
     CREATE_TRAVEL_EXPENSE = "create_travel_expense"
     UPDATE_TRAVEL_EXPENSE = "update_travel_expense"
@@ -41,6 +42,7 @@ class PlanAction(str, Enum):
     DELETE_ENTITY = "delete_entity"
     CREATE_ORDER = "create_order"
     CREATE_INVOICE = "create_invoice"
+    CREATE_CREDIT_NOTE = "create_credit_note"
     CREATE_VOUCHER = "create_voucher"
 
 

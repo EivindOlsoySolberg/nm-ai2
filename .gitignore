@@ -21,3 +21,8 @@ htmlcov/
 # IDEs
 .vscode/
 .idea/
+
+# Build artifacts
+*.egg-info/
+dist/
+build/

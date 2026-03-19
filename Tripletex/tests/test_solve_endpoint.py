@@ -26,6 +26,8 @@ def build_transport(call_log: list) -> httpx.MockTransport:
             return httpx.Response(200, json={"value": {"id": 5001}})
         if request.method == "POST" and request.url.path == "/v2/invoice":
             return httpx.Response(200, json={"value": {"id": 6001}})
+        if request.method == "POST" and "/:createCreditNote" in request.url.path:
+            return httpx.Response(200, json={"value": {"id": 6002}})
         if request.method == "POST" and request.url.path == "/v2/ledger/voucher":
             return httpx.Response(200, json={"value": {"id": 7001}})
         if request.method == "POST" and request.url.path == "/v2/employee":
@@ -108,5 +110,19 @@ def test_solve_project_flow() -> None:
         ("GET", "/v2/customer"),
         ("POST", "/v2/customer"),
         ("POST", "/v2/project"),
+    ]
+    app.dependency_overrides.clear()
+
+
+def test_solve_credit_note_flow() -> None:
+    call_log = []
+    settings.openai_api_key = None
+    app.dependency_overrides[get_client_transport] = lambda: build_transport(call_log)
+    client = TestClient(app)
+
+    _post_solve(client, "Opprett kreditnota for faktura 101")
+
+    assert [(entry["method"], entry["path"]) for entry in call_log] == [
+        ("POST", "/v2/invoice/101/:createCreditNote"),
     ]
     app.dependency_overrides.clear()

@@ -108,6 +108,9 @@ class TripletexClient:
     def delete_resource(self, resource: ResourceType, resource_id: int) -> Dict[str, Any]:
         return self._request("DELETE", "/{0}/{1}".format(resource.value, resource_id))
 
+    def create_credit_note(self, invoice_id: int, payload: Dict[str, Any]) -> Dict[str, Any]:
+        return self._request("POST", "/invoice/{0}/:createCreditNote".format(invoice_id), json=payload)
+
     def exists(self, resource: ResourceType, resource_id: int) -> bool:
         try:
             self._request("GET", "/{0}/{1}".format(resource.value, resource_id))

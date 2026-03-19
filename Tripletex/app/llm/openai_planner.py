@@ -60,13 +60,21 @@ Rules:
 - Minimize total Tripletex API calls.
 - Prefer ensure_entity when the target may already exist.
 - Use create_order for orders and create_invoice for invoices.
+- Use create_credit_note for credit notes and invoice reversals. The payload must include invoiceId.
 - Use create_voucher for payment-like ledger postings.
 - Use create_entity/update_entity/delete_entity only with supported resources.
 - When a previous step creates or ensures a record, reference that id later with strings like ref:customer_main.
 - Supported resources: employee, customer, product, project, department, order, invoice, travelExpense, ledger/voucher.
 - Handle Norwegian, English, Spanish, Portuguese, Nynorsk, German, and French.
 - Use attachment content when relevant.
+- For employee role/access changes, use update_entity with the employee resource and include fields like roles or isAccountAdministrator.
+- For department accounting module activation, include hasAccounting: true in the payload.
 - If the task is unclear, return task_type unsupported with an empty steps list and explain the gap in notes.
+
+Tripletex employee roles (use in update_entity payload under roles list with id):
+- ROLE_ACCOUNTANT: id=1
+- ROLE_ACCOUNT_ADMIN: id=2 (kontoadministrator)
+- ROLE_DEPARTMENT_ADMIN: id=3 (avdelingsadministrator)
 """
 
 

@@ -38,6 +38,8 @@ CREATE_WORDS = [
 UPDATE_WORDS = ["oppdater", "endre", "set", "update", "actualizar", "aktualisieren", "mettre"]
 DELETE_WORDS = ["slett", "fjern", "delete", "remove", "borrar", "supprimer", "loschen"]
 PAYMENT_WORDS = ["betaling", "payment", "payer", "pagamento", "pago", "zahlung"]
+CREDIT_NOTE_WORDS = ["kreditnota", "credit note", "creditnota", "nota de credito", "gutschrift", "note de credit", "reverser", "reverse", "kreditere"]
+ADMIN_WORDS = ["kontoadministrator", "account administrator", "administrator", "admin"]
 
 ENTITY_MAP = {
     "employee": ["ansatt", "employee", "empleado", "mitarbeiter", "employe"],
@@ -159,6 +161,9 @@ def _split_name(name: Optional[str], email: Optional[str]) -> Tuple[str, str]:
 
 
 def _entity_from_prompt(normalized_prompt: str) -> Optional[str]:
+    if _contains_any(normalized_prompt, CREDIT_NOTE_WORDS):
+        return "credit_note"
+
     if _contains_any(normalized_prompt, PAYMENT_WORDS):
         return "payment"
 
@@ -222,6 +227,8 @@ class RuleFallbackPlanner:
                 payload["email"] = email
             if phone:
                 payload["mobilePhoneNumber"] = phone
+            if _contains_any(normalized, ADMIN_WORDS):
+                payload["isAccountAdministrator"] = True
             return TaskPlan(
                 task_type=TaskType.UPDATE_EMPLOYEE,
                 summary="Update employee",
@@ -246,6 +253,8 @@ class RuleFallbackPlanner:
                 payload["email"] = email
             if phone:
                 payload["mobilePhoneNumber"] = phone
+            if _contains_any(normalized, ADMIN_WORDS):
+                payload["isAccountAdministrator"] = True
             return TaskPlan(
                 task_type=TaskType.CREATE_EMPLOYEE,
                 summary="Create employee",
@@ -443,6 +452,23 @@ class RuleFallbackPlanner:
                         lookup={"id": voucher_id} if voucher_id else {},
                     )
                 ],
+            )
+
+        if entity == "credit_note":
+            invoice_id = _extract_number_after(task_prompt, ENTITY_MAP["invoice"]) or int(amount or 0)
+            return TaskPlan(
+                task_type=TaskType.CREATE_CREDIT_NOTE,
+                summary="Create credit note for invoice",
+                confidence=0.65,
+                steps=[
+                    _step(
+                        "credit_note_create",
+                        PlanAction.CREATE_CREDIT_NOTE,
+                        ResourceType.INVOICE,
+                        payload={"invoiceId": invoice_id, "date": observed_date} if invoice_id else {"date": observed_date},
+                    )
+                ],
+                notes=["Fallback planner mapped to credit note workflow."] if not invoice_id else [],
             )
 
         if entity == "payment":
