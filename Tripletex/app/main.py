@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, status
 
 from app.application.service import SolveService
 from app.config import settings
+from app.domain.errors import PlanValidationError, TripletexApiError
 from app.domain.models import SolveRequest, SolveResponse
 from app.execution.engine import ExecutionEngine
 from app.llm.openai_planner import OpenAiPlanningInterpreter
@@ -66,6 +67,25 @@ def solve(
 ) -> SolveResponse:
     try:
         solve_service.solve(request, transport=transport)
+    except PlanValidationError as exc:
+        logger.exception("solve_failed plan_validation_error=%s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+    except TripletexApiError as exc:
+        logger.exception("solve_failed tripletex_api_error=%s", exc)
+        status_code = exc.status_code
+        if status_code == 599 or not 400 <= status_code <= 599:
+            status_code = status.HTTP_502_BAD_GATEWAY
+        raise HTTPException(
+            status_code=status_code,
+            detail=exc.message,
+        ) from exc
     except Exception as exc:
         logger.exception("solve_failed error=%s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Agent execution failed",
+        ) from exc
     return SolveResponse()

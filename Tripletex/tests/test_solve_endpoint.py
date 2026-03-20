@@ -53,6 +53,17 @@ def _post_solve(client: TestClient, prompt: str) -> None:
     assert response.json() == {"status": "completed"}
 
 
+def _build_request(prompt: str) -> dict:
+    return {
+        "prompt": prompt,
+        "files": [],
+        "tripletex_credentials": {
+            "base_url": "https://tx-proxy.ainm.no/v2",
+            "session_token": "token",
+        },
+    }
+
+
 def test_solve_employee_flow() -> None:
     call_log = []
     settings.openai_api_key = None
@@ -110,3 +121,62 @@ def test_solve_project_flow() -> None:
         ("POST", "/v2/project"),
     ]
     app.dependency_overrides.clear()
+
+
+def test_solve_returns_http_error_when_tripletex_execution_fails() -> None:
+    settings.openai_api_key = None
+
+    def failing_transport() -> httpx.MockTransport:
+        def handler(_: httpx.Request) -> httpx.Response:
+            return httpx.Response(503, json={"error": {"message": "service unavailable"}})
+
+        return httpx.MockTransport(handler)
+
+    app.dependency_overrides[get_client_transport] = failing_transport
+    client = TestClient(app)
+
+    response = client.post(
+        "/solve",
+        json=_build_request("Opprett en ansatt med navn Ola Nordmann og e-post ola@example.org"),
+    )
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Tripletex API error 503: service unavailable"}
+    app.dependency_overrides.clear()
+
+
+def test_solve_returns_http_500_for_unexpected_errors() -> None:
+    settings.openai_api_key = None
+    original = app.dependency_overrides.get(get_client_transport)
+    client = TestClient(app)
+
+    class BoomTransport(httpx.BaseTransport):
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            raise RuntimeError("boom")
+
+    app.dependency_overrides[get_client_transport] = lambda: BoomTransport()
+    response = client.post(
+        "/solve",
+        json=_build_request("Opprett en ansatt med navn Ola Nordmann og e-post ola@example.org"),
+    )
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Agent execution failed"}
+
+    if original is None:
+        app.dependency_overrides.clear()
+    else:
+        app.dependency_overrides[get_client_transport] = original
+
+
+def test_solve_maps_transport_errors_to_502() -> None:
+    settings.openai_api_key = None
+    client = TestClient(app)
+
+    response = client.post(
+        "/solve",
+        json=_build_request("Opprett en ansatt med navn Ola Nordmann og e-post ola@example.org"),
+    )
+
+    assert response.status_code == 502
+    assert "Tripletex transport error" in response.json()["detail"]
