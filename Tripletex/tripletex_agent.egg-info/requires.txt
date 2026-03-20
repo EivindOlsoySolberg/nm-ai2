@@ -7,3 +7,4 @@ uvicorn<0.35,>=0.34
 
 [dev]
 pytest<9.0,>=8.3
+pytest-snapshot<1.0,>=0.9

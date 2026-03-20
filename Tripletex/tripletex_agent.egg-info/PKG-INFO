@@ -11,4 +11,5 @@ Requires-Dist: pydantic-settings<3.0,>=2.6
 Requires-Dist: uvicorn<0.35,>=0.34
 Provides-Extra: dev
 Requires-Dist: pytest<9.0,>=8.3; extra == "dev"
+Requires-Dist: pytest-snapshot<1.0,>=0.9; extra == "dev"
 Dynamic: requires-python
