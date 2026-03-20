@@ -1,8 +1,8 @@
 {
-  "prompt": "Opprett en ansatt med navn Ola Nordmann, ola@example.org. Han skal vaere kontoadministrator.",
+  "prompt": "Create invoice for customer \"Acme AS\" with product \"Consulting\" 1500",
   "files": [],
   "tripletex_credentials": {
-    "base_url": "https://kkpqfuj-amager.tripletex.dev/v2",
-    "session_token": "eyJ0b2tlbklkIjoyMTQ3NjI4NzQ5LCJ0b2tlbiI6IjJkZWVkZjRiLTU5YWQtNGRlYy04MjY3LTFiMTRmN2U2NmU0MyJ9"
+    "base_url": "https://tx-proxy.ainm.no/v2",
+    "session_token": "replace-me"
   }
 }
