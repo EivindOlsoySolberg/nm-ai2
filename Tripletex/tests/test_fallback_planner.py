@@ -326,7 +326,7 @@ def test_nynorsk_create_employee() -> None:
 
 
 def test_german_delete_routes_correctly() -> None:
-    """German 'losch' form of delete should be detected."""
+    """German 'lösch' (normalized to 'losch') should be detected as delete."""
     plan = RuleFallbackPlanner().build_plan("Losch reiseregning 42", [])
 
     assert plan.task_type == TaskType.DELETE_TRAVEL_EXPENSE

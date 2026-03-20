@@ -67,7 +67,12 @@ def _normalize(text: str) -> str:
 
 
 def _contains_any(text: str, words: List[str]) -> bool:
-    return any(re.search(r"(?:^|\W)" + re.escape(word) + r"(?:\W|$)", text) for word in words)
+    if not words:
+        return False
+    combined = re.compile(
+        r"(?:^|\W)(?:" + "|".join(re.escape(w) for w in words) + r")(?:\W|$)"
+    )
+    return bool(combined.search(text))
 
 
 def _extract_email(prompt: str) -> Optional[str]:
@@ -241,10 +246,9 @@ def _extract_project_manager(task_prompt: str, email: Optional[str]) -> Optional
 
     # Pick the first email that appears AFTER the PM keyword so a customer
     # email earlier in the prompt is not mistaken for the PM email.
-    all_emails = list(EMAIL_RE.finditer(task_prompt))
-    after_pm = [m for m in all_emails if m.start() > pm_pos]
-    if after_pm:
-        return {"email": after_pm[0].group(0)}
+    for match in EMAIL_RE.finditer(task_prompt):
+        if match.start() > pm_pos:
+            return {"email": match.group(0)}
 
     if email:
         return {"email": email}
