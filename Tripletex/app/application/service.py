@@ -4,6 +4,7 @@ import httpx
 
 from app.api.tripletex_client import TripletexClient
 from app.config import settings
+from app.domain.errors import TripletexApiError
 from app.domain.models import SolveRequest
 from app.execution.engine import ExecutionEngine
 from app.files.ingestion import decode_attachments
@@ -48,6 +49,15 @@ class SolveService:
                 report.api_calls,
                 len(report.steps),
             )
+        except TripletexApiError as exc:
+            logger.error(
+                "execution_api_error status=%s message=%s retryable=%s calls_so_far=%s",
+                exc.status_code,
+                exc.message,
+                exc.retryable,
+                len(client.call_log),
+            )
+            raise
         finally:
             client.close()
 

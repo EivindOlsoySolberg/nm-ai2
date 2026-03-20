@@ -66,3 +66,25 @@ def test_project_prompt_extracts_org_number_and_project_manager_email() -> None:
     assert plan.steps[0].payload["name"] == "Oakwood Ltd"
     assert plan.steps[1].payload["projectManager"]["email"] == "lucy.taylor@example.org"
     assert "startDate" in plan.steps[1].payload
+
+
+def test_customer_create_includes_org_number() -> None:
+    plan = RuleFallbackPlanner().build_plan(
+        "Create customer Oakwood Ltd (org no. 849612913)",
+        [],
+    )
+
+    assert plan.task_type == TaskType.CREATE_CUSTOMER
+    assert plan.steps[0].payload["organizationNumber"] == "849612913"
+    assert plan.steps[0].payload["name"] == "Oakwood Ltd"
+
+
+def test_customer_update_uses_org_number_in_lookup() -> None:
+    plan = RuleFallbackPlanner().build_plan(
+        "Update customer Oakwood Ltd (org no. 849612913) with email info@oakwood.com",
+        [],
+    )
+
+    assert plan.task_type == TaskType.UPDATE_CUSTOMER
+    assert plan.steps[0].lookup["organizationNumber"] == "849612913"
+    assert plan.steps[0].payload["email"] == "info@oakwood.com"

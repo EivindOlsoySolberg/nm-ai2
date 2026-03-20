@@ -297,7 +297,10 @@ class RuleFallbackPlanner:
             )
 
         if entity == "customer" and _contains_any(normalized, UPDATE_WORDS):
-            name = _extract_named_entity(task_prompt, ENTITY_MAP["customer"]) or _extract_quoted(task_prompt) or "Unknown Customer"
+            name = _extract_customer_name(task_prompt) or _extract_quoted(task_prompt) or "Unknown Customer"
+            lookup: Dict[str, object] = {"name": name}
+            if org_number:
+                lookup["organizationNumber"] = org_number
             payload = {}
             if email:
                 payload["email"] = email
@@ -312,19 +315,21 @@ class RuleFallbackPlanner:
                         "customer_update",
                         PlanAction.UPDATE_ENTITY,
                         ResourceType.CUSTOMER,
-                        lookup={"name": name},
+                        lookup=lookup,
                         payload=payload,
                     )
                 ],
             )
 
         if entity == "customer":
-            name = _extract_named_entity(task_prompt, ENTITY_MAP["customer"]) or _extract_quoted(task_prompt) or "Unknown Customer"
+            name = _extract_customer_name(task_prompt) or _extract_quoted(task_prompt) or "Unknown Customer"
             payload = {"name": name, "isCustomer": True}
             if email:
                 payload["email"] = email
             if phone:
                 payload["phoneNumber"] = phone
+            if org_number:
+                payload["organizationNumber"] = org_number
             return TaskPlan(
                 task_type=TaskType.CREATE_CUSTOMER,
                 summary="Create customer",
