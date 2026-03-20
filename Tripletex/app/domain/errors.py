@@ -17,6 +17,14 @@ class PlanValidationError(TripletexAgentError):
     """Raised when a generated execution plan is inconsistent or unsupported."""
 
 
+class ExecutionStepError(TripletexAgentError):
+    """Raised when a single execution step fails in a non-retryable way."""
+
+    def __init__(self, step_id: str, message: str) -> None:
+        super().__init__(message)
+        self.step_id = step_id
+
+
 class TripletexApiError(TripletexAgentError):
     """Structured Tripletex API failure."""
 
