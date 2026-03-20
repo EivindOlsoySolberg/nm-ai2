@@ -249,3 +249,136 @@ def test_invoice_prompt_uses_second_date_as_due_date() -> None:
     assert plan.steps[3].payload["invoiceDate"] == "2026-04-01"
     assert plan.steps[3].payload["invoiceDueDate"] == "2026-04-15"
 
+
+# ── Amount extraction robustness ─────────────────────────────────────────────
+
+def test_amount_not_confused_by_date_components() -> None:
+    """Dates like 2026-04-01 must not leak into product price extraction."""
+    plan = RuleFallbackPlanner().build_plan(
+        'Create invoice for customer "Acme AS" with product "Consulting" 1500 on 2026-04-01',
+        [],
+    )
+
+    product_step = plan.steps[1]
+    assert product_step.payload["priceExcludingVatCurrency"] == 1500.0
+
+
+def test_amount_not_confused_by_quantity() -> None:
+    """'quantity 3' must not override product price 200."""
+    plan = RuleFallbackPlanner().build_plan(
+        'Create order for customer "Big Corp" with product "Widget" 200 quantity 3',
+        [],
+    )
+
+    product_step = plan.steps[1]
+    assert product_step.payload["priceExcludingVatCurrency"] == 200.0
+    assert plan.steps[2].payload["orderLines"][0]["count"] == 3
+
+
+def test_amount_not_confused_by_org_number() -> None:
+    """A 9-digit org number must not be mistaken for a monetary amount."""
+    plan = RuleFallbackPlanner().build_plan(
+        'Create invoice for customer "Oakwood Ltd" (org no. 849612913) with product "Consulting" 1500',
+        [],
+    )
+
+    product_step = plan.steps[1]
+    assert product_step.payload["priceExcludingVatCurrency"] == 1500.0
+
+
+def test_amount_extraction_with_local_date_format() -> None:
+    """Local dates like 01.04.2026 must not leak into product price."""
+    plan = RuleFallbackPlanner().build_plan(
+        'Create invoice for customer "Acme" with product "Service" 750 on 01.04.2026',
+        [],
+    )
+
+    product_step = plan.steps[1]
+    assert product_step.payload["priceExcludingVatCurrency"] == 750.0
+
+
+# ── Project manager email proximity ──────────────────────────────────────────
+
+def test_project_manager_email_not_confused_with_customer_email() -> None:
+    """When both customer and PM emails exist, the PM email nearest the
+    'project manager' keyword must be used, not the first email."""
+    plan = RuleFallbackPlanner().build_plan(
+        'Create project "HQ" for customer Acme (info@acme.com). '
+        'The project manager is Lucy Taylor (lucy@example.org).',
+        [],
+    )
+
+    pm = plan.steps[1].payload.get("projectManager")
+    assert pm is not None
+    assert pm["email"] == "lucy@example.org"
+
+
+# ── Multilingual keyword coverage ────────────────────────────────────────────
+
+def test_nynorsk_create_employee() -> None:
+    """Nynorsk 'tilsett' should route to create_employee."""
+    plan = RuleFallbackPlanner().build_plan(
+        "Opprett ein tilsett med namn Per Hansen og e-post per@example.org",
+        [],
+    )
+
+    assert plan.task_type == TaskType.CREATE_EMPLOYEE
+
+
+def test_german_delete_routes_correctly() -> None:
+    """German 'lösch' (normalized to 'losch') should be detected as delete."""
+    plan = RuleFallbackPlanner().build_plan("Losch reiseregning 42", [])
+
+    assert plan.task_type == TaskType.DELETE_TRAVEL_EXPENSE
+    assert plan.steps[0].lookup["id"] == 42
+
+
+def test_norwegian_innbetaling_maps_to_payment() -> None:
+    """'innbetaling' is a Norwegian synonym for payment."""
+    plan = RuleFallbackPlanner().build_plan(
+        "Registrer innbetaling på 3000 for faktura 10",
+        [],
+    )
+
+    assert plan.task_type == TaskType.CREATE_PAYMENT
+    assert plan.steps[0].payload["amount"] == 3000.0
+    assert plan.steps[0].payload["invoiceNumber"] == 10
+
+
+def test_order_with_bestilling_keyword() -> None:
+    """Norwegian 'bestilling' should route to order creation."""
+    plan = RuleFallbackPlanner().build_plan(
+        'Opprett bestilling for kunde "Firma AS" med produkt "Tjeneste" 500',
+        [],
+    )
+
+    assert plan.task_type == TaskType.CREATE_ORDER
+
+
+# ── Invoice/Order payload correctness ────────────────────────────────────────
+
+def test_invoice_payload_includes_customer_ref() -> None:
+    """Invoice step must reference the customer from the ensure step."""
+    plan = RuleFallbackPlanner().build_plan(
+        'Create invoice for customer "Acme" with product "Consulting" 1500',
+        [],
+    )
+
+    invoice_step = plan.steps[3]
+    assert invoice_step.payload["customer"]["id"] == "ref:customer_main"
+    assert invoice_step.payload["orders"][0]["id"] == "ref:order_main"
+    assert "customer_main" in invoice_step.depends_on
+    assert "order_main" in invoice_step.depends_on
+
+
+def test_order_payload_includes_delivery_date() -> None:
+    """Order payload must include deliveryDate matching orderDate."""
+    plan = RuleFallbackPlanner().build_plan(
+        'Create order for customer "Big Corp" with product "Widget" 200',
+        [],
+    )
+
+    order_step = plan.steps[2]
+    assert "deliveryDate" in order_step.payload
+    assert order_step.payload["deliveryDate"] == order_step.payload["orderDate"]
+

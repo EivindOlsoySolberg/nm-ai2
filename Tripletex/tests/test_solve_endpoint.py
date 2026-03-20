@@ -252,3 +252,69 @@ def test_solve_maps_transport_errors_to_502() -> None:
 
     assert response.status_code == 502
     assert "Tripletex transport error" in response.json()["detail"]
+
+
+def test_solve_invoice_product_price_not_confused_by_date() -> None:
+    """E2E: product price must not be clobbered by date components."""
+    call_log: list = []
+    settings.openai_api_key = None
+    app.dependency_overrides[get_client_transport] = lambda: build_transport(call_log)
+    client = TestClient(app)
+
+    _post_solve(
+        client,
+        'Create invoice for customer "Acme AS" with product "Consulting" 1500 on 2026-04-01',
+    )
+
+    product_post = next(
+        entry for entry in call_log
+        if entry["method"] == "POST" and entry["path"] == "/v2/product"
+    )
+    assert product_post["json"]["priceExcludingVatCurrency"] == 1500.0
+    app.dependency_overrides.clear()
+
+
+def test_solve_order_product_price_not_confused_by_quantity() -> None:
+    """E2E: product price must not be confused with quantity."""
+    call_log: list = []
+    settings.openai_api_key = None
+    app.dependency_overrides[get_client_transport] = lambda: build_transport(call_log)
+    client = TestClient(app)
+
+    _post_solve(
+        client,
+        'Create order for customer "Big Corp" with product "Widget" 200 quantity 3',
+    )
+
+    product_post = next(
+        entry for entry in call_log
+        if entry["method"] == "POST" and entry["path"] == "/v2/product"
+    )
+    assert product_post["json"]["priceExcludingVatCurrency"] == 200.0
+
+    order_post = next(
+        entry for entry in call_log
+        if entry["method"] == "POST" and entry["path"] == "/v2/order"
+    )
+    assert order_post["json"]["orderLines"][0]["count"] == 3
+    app.dependency_overrides.clear()
+
+
+def test_solve_customer_flow() -> None:
+    """E2E: creating a standalone customer should POST to /v2/customer."""
+    call_log: list = []
+    settings.openai_api_key = None
+    app.dependency_overrides[get_client_transport] = lambda: build_transport(call_log)
+    client = TestClient(app)
+
+    _post_solve(client, 'Create customer "Oakwood Ltd" with email info@oakwood.com')
+
+    assert [(entry["method"], entry["path"]) for entry in call_log] == [
+        ("POST", "/v2/customer"),
+    ]
+    customer_post = call_log[0]
+    assert customer_post["json"]["name"] == "Oakwood Ltd"
+    assert customer_post["json"]["email"] == "info@oakwood.com"
+    assert customer_post["json"]["isCustomer"] is True
+    app.dependency_overrides.clear()
+
