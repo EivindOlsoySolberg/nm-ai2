@@ -1,6 +1,7 @@
 import re
 import unicodedata
 from datetime import date
+from functools import lru_cache
 from typing import Dict, List, Optional, Tuple
 
 from app.domain.models import (
@@ -41,6 +42,7 @@ CREATE_WORDS = [
 UPDATE_WORDS = ["oppdater", "endre", "set", "update", "actualizar", "aktualisieren", "mettre"]
 DELETE_WORDS = ["slett", "fjern", "delete", "remove", "borrar", "supprimer", "loschen"]
 PAYMENT_WORDS = ["betaling", "payment", "payer", "pagamento", "pago", "zahlung"]
+ALL_ACTION_WORDS = CREATE_WORDS + UPDATE_WORDS + DELETE_WORDS
 
 ENTITY_MAP = {
     "employee": ["ansatt", "employee", "empleado", "mitarbeiter", "employe"],
@@ -53,6 +55,27 @@ ENTITY_MAP = {
     "travelExpense": ["reiseregning", "travel expense", "expense report", "utlegg", "spesen"],
     "voucher": ["bilag", "voucher", "ledger", "journal"],
 }
+
+# Pre-compiled at module level to avoid recompilation on every call.
+_INVOICE_ALTS = "|".join(re.escape(k) for k in ENTITY_MAP["invoice"])
+_PAYMENT_AMOUNT_RE = re.compile(
+    r"(\d+(?:[.,]\d{{1,2}})?)\s*(?:kr|nok|eur|usd|gbp)?\s*(?:for\s+)?(?:{0})".format(_INVOICE_ALTS),
+    re.IGNORECASE,
+)
+
+
+@lru_cache(maxsize=None)
+def _compile_number_after_pattern(keywords: Tuple[str, ...]) -> re.Pattern:
+    """Compile and cache the regex for _extract_number_after.
+
+    Using lru_cache ensures each unique keyword tuple is compiled only once
+    and the cache is thread-safe under CPython's GIL.
+    """
+    return re.compile(
+        r"(?:{0})(?:\s+(?:id|nr|nummer|number|no))?[\s:]*([0-9]+)".format(
+            "|".join(re.escape(keyword) for keyword in keywords)
+        )
+    )
 
 
 def _normalize(text: str) -> str:
@@ -108,16 +131,7 @@ def _extract_payment_amount(prompt: str) -> Optional[float]:
     or fall back to the first number in the prompt.
     """
     normalized = _normalize(prompt)
-    # Try to find a number that comes before invoice/reference keywords.
-    # Double braces {{...}} in the format string produce literal {1,2} in the
-    # compiled regex (needed for the quantifier) while {0} is the format slot.
-    invoice_keywords = ENTITY_MAP["invoice"]
-    invoice_alts = "|".join(re.escape(k) for k in invoice_keywords)
-    amount_before_invoice = re.compile(
-        r"(\d+(?:[.,]\d{{1,2}})?)\s*(?:kr|nok|eur|usd|gbp)?\s*(?:for\s+)?(?:{0})".format(invoice_alts),
-        re.IGNORECASE,
-    )
-    match = amount_before_invoice.search(normalized)
+    match = _PAYMENT_AMOUNT_RE.search(normalized)
     if match:
         return float(match.group(1).replace(",", "."))
     # Fall back: first number in the prompt
@@ -136,11 +150,7 @@ def _extract_org_number(prompt: str) -> Optional[str]:
 
 def _extract_number_after(prompt: str, keywords: List[str]) -> Optional[int]:
     normalized = _normalize(prompt)
-    pattern = re.compile(
-        r"(?:{0})(?:\s+(?:id|nr|nummer|number|no))?[\s:]*([0-9]+)".format(
-            "|".join(re.escape(keyword) for keyword in keywords)
-        )
-    )
+    pattern = _compile_number_after_pattern(tuple(keywords))
     match = pattern.search(normalized)
     if match:
         return int(match.group(1))
@@ -264,8 +274,7 @@ def _entity_from_prompt(normalized_prompt: str) -> Optional[str]:
     # Find the earliest action verb in the prompt so we can anchor entity search
     action_pos = 0
     earliest_action_pos: Optional[int] = None
-    all_action_words = CREATE_WORDS + UPDATE_WORDS + DELETE_WORDS
-    for word in all_action_words:
+    for word in ALL_ACTION_WORDS:
         idx = normalized_prompt.find(word)
         if idx != -1 and (earliest_action_pos is None or idx < earliest_action_pos):
             earliest_action_pos = idx

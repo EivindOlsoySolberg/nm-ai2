@@ -147,8 +147,6 @@ class TripletexClient:
             candidate_ok = True
             for key, expected in normalized.items():
                 actual = candidate.get(key)
-                if actual is None and key == "displayName":
-                    actual = candidate.get("displayName")
                 if actual is None:
                     candidate_ok = False
                     break
