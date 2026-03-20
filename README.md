@@ -1,52 +1,22 @@
 # nm-ai2
 
-`nm-ai2` er et enkelt Python-prosjekt satt opp som en ren baseline for videre utvikling.
+Dette repoet er nå ryddet ned til Tripletex-agenten. Alt aktivt arbeid ligger i `Tripletex/`.
 
-## Hva er dette prosjektet?
+## Struktur
 
-Et profesjonelt utgangspunkt for et Python 3.11+-prosjekt med CI, kode-skanning og Dependabot klart fra start. Enkelt å bygge videre på.
-
-## Filstruktur
-
-```
+```text
 nm-ai2/
-├── main.py              # Inngangspunkt
-├── requirements.txt     # Avhengigheter
-├── .gitignore
-├── tests/
-│   └── test_main.py     # pytest-tester
-└── .github/
-    ├── dependabot.yml
-    ├── copilot-instructions.md
-    └── workflows/
-        ├── ci.yml       # Kjører tester på push/PR
-        └── codeql.yml   # Kode-skanning
+|- Tripletex/
+|- .gitignore
+\- README.md
 ```
 
-## Krav
+## Kom i gang
 
-- Python 3.11 eller nyere
-
-## Installere avhengigheter
+Gå til `Tripletex/` og følg instruksjonene der:
 
 ```bash
-pip install -r requirements.txt
+cd Tripletex
 ```
 
-## Kjøre prosjektet
-
-```bash
-python main.py
-```
-
-## Kjøre tester
-
-```bash
-pytest
-```
-
-## Neste steg
-
-- Legg til forretningslogikk i `main.py` eller nye moduler
-- Utvid testene i `tests/`
-- Legg til nye avhengigheter i `requirements.txt` ved behov
+Se `Tripletex/README.md` for oppsett, kjøring og testing.
