@@ -34,6 +34,7 @@ tests/test_llm_golden_scenarios.py
 tests/test_plan_validator.py
 tests/test_project_manager_precheck.py
 tests/test_solve_endpoint.py
+tests/test_tripletex_agent.py
 tripletex_agent.egg-info/PKG-INFO
 tripletex_agent.egg-info/SOURCES.txt
 tripletex_agent.egg-info/dependency_links.txt
