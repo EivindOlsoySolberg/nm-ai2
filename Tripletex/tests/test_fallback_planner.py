@@ -206,3 +206,36 @@ def test_create_order_prompt_routes_correctly() -> None:
     assert plan.steps[1].resource == ResourceType.PRODUCT
     assert plan.steps[2].action == PlanAction.CREATE_ORDER
 
+
+def test_invoice_prompt_uses_customer_org_number_in_ensure_lookup() -> None:
+    plan = RuleFallbackPlanner().build_plan(
+        'Create invoice for customer "Oakwood Ltd" (org no. 849612913) with product "Consulting" 1500',
+        [],
+    )
+
+    assert plan.task_type == TaskType.CREATE_INVOICE
+    assert plan.steps[0].lookup["organizationNumber"] == "849612913"
+    assert plan.steps[0].payload["organizationNumber"] == "849612913"
+
+
+def test_order_prompt_extracts_line_quantity() -> None:
+    plan = RuleFallbackPlanner().build_plan(
+        'Create order for customer "Big Corp" with product "Widget" 200 quantity 3',
+        [],
+    )
+
+    assert plan.task_type == TaskType.CREATE_ORDER
+    assert plan.steps[2].payload["orderLines"][0]["count"] == 3
+
+
+def test_invoice_prompt_uses_second_date_as_due_date() -> None:
+    plan = RuleFallbackPlanner().build_plan(
+        'Create invoice for customer "Acme AS" with product "Consulting" 1500 on 2026-04-01 due 2026-04-15',
+        [],
+    )
+
+    assert plan.task_type == TaskType.CREATE_INVOICE
+    assert plan.steps[2].payload["orderDate"] == "2026-04-01"
+    assert plan.steps[3].payload["invoiceDate"] == "2026-04-01"
+    assert plan.steps[3].payload["invoiceDueDate"] == "2026-04-15"
+

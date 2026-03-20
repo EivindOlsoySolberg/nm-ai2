@@ -9,7 +9,13 @@ from app.main import app, get_client_transport
 
 def build_transport(call_log: list) -> httpx.MockTransport:
     def handler(request: httpx.Request) -> httpx.Response:
-        call_log.append({"method": request.method, "path": request.url.path, "query": str(request.url.query)})
+        entry = {"method": request.method, "path": request.url.path, "query": str(request.url.query)}
+        if request.content:
+            try:
+                entry["json"] = json.loads(request.content.decode("utf-8"))
+            except Exception:
+                entry["json"] = request.content.decode("utf-8", errors="ignore")
+        call_log.append(entry)
 
         if request.method == "GET" and request.url.path == "/v2/customer":
             return httpx.Response(200, json={"values": []})
@@ -160,6 +166,19 @@ def test_solve_order_flow() -> None:
     assert ("GET", "/v2/customer") in methods_and_paths
     assert ("GET", "/v2/product") in methods_and_paths
     assert ("POST", "/v2/order") in methods_and_paths
+    app.dependency_overrides.clear()
+
+
+def test_solve_order_flow_preserves_quantity() -> None:
+    call_log = []
+    settings.openai_api_key = None
+    app.dependency_overrides[get_client_transport] = lambda: build_transport(call_log)
+    client = TestClient(app)
+
+    _post_solve(client, 'Create order for customer "Big Corp" with product "Widget" 200 quantity 3')
+
+    order_post = next(entry for entry in call_log if entry["method"] == "POST" and entry["path"] == "/v2/order")
+    assert order_post["json"]["orderLines"][0]["count"] == 3
     app.dependency_overrides.clear()
 
 

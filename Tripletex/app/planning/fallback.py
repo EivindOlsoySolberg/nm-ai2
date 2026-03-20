@@ -77,13 +77,19 @@ def _extract_phone(prompt: str) -> Optional[str]:
 
 
 def _extract_first_date(prompt: str) -> Optional[str]:
-    iso = ISO_DATE_RE.search(prompt)
-    if iso:
-        return iso.group(1)
-    local = LOCAL_DATE_RE.search(prompt)
-    if local:
-        return "{0}-{1}-{2}".format(local.group(3), local.group(2), local.group(1))
+    dates = _extract_dates(prompt)
+    if dates:
+        return dates[0]
     return None
+
+
+def _extract_dates(prompt: str) -> List[str]:
+    values: List[str] = []
+    for iso in ISO_DATE_RE.finditer(prompt):
+        values.append(iso.group(1))
+    for local in LOCAL_DATE_RE.finditer(prompt):
+        values.append("{0}-{1}-{2}".format(local.group(3), local.group(2), local.group(1)))
+    return values
 
 
 def _extract_amount(prompt: str) -> Optional[float]:
@@ -139,6 +145,29 @@ def _extract_number_after(prompt: str, keywords: List[str]) -> Optional[int]:
     if match:
         return int(match.group(1))
     return None
+
+
+def _extract_quantity(prompt: str, product_name: Optional[str]) -> int:
+    if product_name:
+        quoted_product = re.escape(product_name)
+        patterns = (
+            r"(\d+)\s+(?:x\s+)?{0}\b".format(quoted_product),
+            r"{0}\s+x?\s*(\d+)\b".format(quoted_product),
+        )
+        for pattern in patterns:
+            match = re.search(pattern, prompt, re.IGNORECASE)
+            if match:
+                return max(1, int(match.group(1)))
+
+    generic_patterns = (
+        r"(?:count|quantity|antall)\s*[:=]?\s*(\d+)",
+        r"\bx\s*(\d+)\b",
+    )
+    for pattern in generic_patterns:
+        match = re.search(pattern, prompt, re.IGNORECASE)
+        if match:
+            return max(1, int(match.group(1)))
+    return 1
 
 
 def _extract_quoted(prompt: str) -> Optional[str]:
@@ -615,13 +644,24 @@ class RuleFallbackPlanner:
         if entity in {"order", "invoice"}:
             customer_name = _extract_named_entity(task_prompt, ENTITY_MAP["customer"]) or "Unknown Customer"
             product_name = _extract_named_entity(task_prompt, ENTITY_MAP["product"]) or "Generic Product"
+            quantity = _extract_quantity(task_prompt, product_name)
+            dates = _extract_dates(task_prompt)
+            order_date = dates[0] if dates else observed_date
+            invoice_due_date = dates[1] if len(dates) > 1 else observed_date
             steps = [
                 _step(
                     "customer_main",
                     PlanAction.ENSURE_ENTITY,
                     ResourceType.CUSTOMER,
-                    lookup={"name": customer_name},
-                    payload={"name": customer_name, "isCustomer": True},
+                    lookup={
+                        **({"name": customer_name} if customer_name else {}),
+                        **({"organizationNumber": org_number} if org_number else {}),
+                    },
+                    payload={
+                        "name": customer_name,
+                        "isCustomer": True,
+                        **({"organizationNumber": org_number} if org_number else {}),
+                    },
                 ),
                 _step(
                     "product_main",
@@ -639,9 +679,9 @@ class RuleFallbackPlanner:
                     ResourceType.ORDER,
                     payload={
                         "customer": {"id": "ref:customer_main"},
-                        "orderDate": observed_date,
-                        "deliveryDate": observed_date,
-                        "orderLines": [{"product": {"id": "ref:product_main"}, "count": 1}],
+                        "orderDate": order_date,
+                        "deliveryDate": order_date,
+                        "orderLines": [{"product": {"id": "ref:product_main"}, "count": quantity}],
                     },
                     depends_on=["customer_main", "product_main"],
                 ),
@@ -655,8 +695,8 @@ class RuleFallbackPlanner:
                         payload={
                             "customer": {"id": "ref:customer_main"},
                             "orders": [{"id": "ref:order_main"}],
-                            "invoiceDate": observed_date,
-                            "invoiceDueDate": observed_date,
+                            "invoiceDate": order_date,
+                            "invoiceDueDate": invoice_due_date,
                         },
                         depends_on=["customer_main", "order_main"],
                     )
