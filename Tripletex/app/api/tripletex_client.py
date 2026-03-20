@@ -134,7 +134,6 @@ class TripletexClient:
         for input_key, query_key in QUERYABLE_FIELDS:
             if input_key in match_fields:
                 params[query_key] = match_fields[input_key]
-                break
 
         response = self.list_resource(resource, **params)
         values = response.get("values", [])

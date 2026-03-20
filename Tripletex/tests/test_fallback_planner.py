@@ -1,5 +1,9 @@
 from app.domain.models import PlanAction, ResourceType, TaskType
-from app.planning.fallback import RuleFallbackPlanner
+from app.planning.fallback import (
+    RuleFallbackPlanner,
+    _extract_amount,
+    _extract_quantity,
+)
 
 
 def test_employee_prompt_maps_to_create_employee_plan() -> None:
@@ -238,4 +242,143 @@ def test_invoice_prompt_uses_second_date_as_due_date() -> None:
     assert plan.steps[2].payload["orderDate"] == "2026-04-01"
     assert plan.steps[3].payload["invoiceDate"] == "2026-04-01"
     assert plan.steps[3].payload["invoiceDueDate"] == "2026-04-15"
+
+
+# ── Amount extraction correctness ─────────────────────────────────────────────
+
+def test_amount_extraction_ignores_date_components() -> None:
+    """Date parts (e.g. '15' from 2026-04-15) must not be mistaken for price."""
+    amount = _extract_amount("product Consulting 1500 on 2026-04-01 due 2026-04-15")
+    assert amount == 1500.0
+
+
+def test_amount_extraction_ignores_quantity_keyword() -> None:
+    """When 'quantity 3' follows a price, the amount should be the price, not 3."""
+    amount = _extract_amount('product "Widget" 200 quantity 3')
+    assert amount == 200.0
+
+
+def test_amount_extraction_handles_quantity_antall() -> None:
+    """Norwegian 'antall' should also be stripped before amount extraction."""
+    amount = _extract_amount('produkt "Dings" 750 antall 5')
+    assert amount == 750.0
+
+
+def test_amount_extraction_handles_stk() -> None:
+    """Norwegian 'stk' (pieces) should be stripped before amount extraction."""
+    amount = _extract_amount("produkt Widget 200 5 stk")
+    assert amount == 200.0
+
+
+def test_amount_extraction_with_currency_marker() -> None:
+    """Amount followed by 'kr' or 'NOK' should be preferred."""
+    amount = _extract_amount("betaling 1500 kr for faktura 42")
+    assert amount == 1500.0
+
+
+# ── Quantity extraction ─────────────────────────────────────────────────────
+
+def test_quantity_extraction_stk_pattern() -> None:
+    """Norwegian '5 stk' should be recognized as quantity."""
+    qty = _extract_quantity("5 stk Widget til 200 kr", "Widget")
+    assert qty == 5
+
+
+def test_quantity_extraction_stykk_pattern() -> None:
+    qty = _extract_quantity("bestill 3 stykk", None)
+    assert qty == 3
+
+
+# ── Norwegian 'bestill' keyword ──────────────────────────────────────────────
+
+def test_bestill_routes_to_order() -> None:
+    """Norwegian 'bestill' should be recognized as a create action for orders."""
+    plan = RuleFallbackPlanner().build_plan(
+        'Bestill ordre for kunde "Firma AS" med produkt "Vare" 300',
+        [],
+    )
+    assert plan.task_type == TaskType.CREATE_ORDER
+    assert plan.steps[2].action == PlanAction.CREATE_ORDER
+
+
+def test_bestilling_keyword_routes_to_order() -> None:
+    """'bestilling' in ENTITY_MAP should help detect order entity."""
+    plan = RuleFallbackPlanner().build_plan(
+        'Opprett bestilling for kunde "Firma AS" med produkt "Vare" 300',
+        [],
+    )
+    assert plan.task_type == TaskType.CREATE_ORDER
+
+
+# ── Department creation includes departmentNumber ─────────────────────────────
+
+def test_department_creation_includes_department_number() -> None:
+    plan = RuleFallbackPlanner().build_plan(
+        'Create department "Sales"',
+        [],
+    )
+    assert plan.task_type == TaskType.CREATE_DEPARTMENT
+    assert "departmentNumber" in plan.steps[0].payload
+    assert plan.steps[0].payload["name"] == "Sales"
+
+
+# ── Name cleaning ──────────────────────────────────────────────────────────────
+
+def test_product_name_does_not_include_trailing_number() -> None:
+    """When product name is unquoted and followed by a price, the price must not leak into the name."""
+    plan = RuleFallbackPlanner().build_plan(
+        'Create order for customer "Acme" with product Consulting 1500',
+        [],
+    )
+    assert plan.task_type == TaskType.CREATE_ORDER
+    product_name = plan.steps[1].payload["name"]
+    assert "1500" not in product_name
+
+
+def test_product_name_does_not_include_price_keyword() -> None:
+    plan = RuleFallbackPlanner().build_plan(
+        'Opprett ordre for kunde "Firma" med produkt Konsultering pris 1500',
+        [],
+    )
+    assert plan.task_type == TaskType.CREATE_ORDER
+    product_name = plan.steps[1].payload["name"]
+    assert "pris" not in product_name
+    assert "1500" not in product_name
+
+
+# ── Invoice amount correctness with dates ──────────────────────────────────────
+
+def test_invoice_product_price_not_from_date() -> None:
+    """Product price must not be a date component like 15 from 2026-04-15."""
+    plan = RuleFallbackPlanner().build_plan(
+        'Create invoice for customer "Acme AS" with product "Consulting" 1500 on 2026-04-01 due 2026-04-15',
+        [],
+    )
+    assert plan.task_type == TaskType.CREATE_INVOICE
+    # Product price should be 1500, not 15 or any date component
+    assert plan.steps[1].payload["priceExcludingVatCurrency"] == 1500.0
+
+
+# ── Order with quantity doesn't corrupt price ─────────────────────────────────
+
+def test_order_price_not_quantity() -> None:
+    """When 'quantity 3' follows a price of 200, the product price should be 200."""
+    plan = RuleFallbackPlanner().build_plan(
+        'Create order for customer "Big Corp" with product "Widget" 200 quantity 3',
+        [],
+    )
+    assert plan.task_type == TaskType.CREATE_ORDER
+    assert plan.steps[1].payload["priceExcludingVatCurrency"] == 200.0
+    assert plan.steps[2].payload["orderLines"][0]["count"] == 3
+
+
+# ── Innbetaling (payment synonym) ──────────────────────────────────────────
+
+def test_innbetaling_routes_to_payment() -> None:
+    plan = RuleFallbackPlanner().build_plan(
+        "Registrer innbetaling på 2000 for faktura 55",
+        [],
+    )
+    assert plan.task_type == TaskType.CREATE_PAYMENT
+    assert plan.steps[0].payload["amount"] == 2000.0
 

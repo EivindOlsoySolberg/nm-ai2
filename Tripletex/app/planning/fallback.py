@@ -29,6 +29,7 @@ CREATE_WORDS = [
     "opprett",
     "registrer",
     "lag",
+    "bestill",
     "create",
     "add",
     "new",
@@ -40,7 +41,7 @@ CREATE_WORDS = [
 ]
 UPDATE_WORDS = ["oppdater", "endre", "set", "update", "actualizar", "aktualisieren", "mettre"]
 DELETE_WORDS = ["slett", "fjern", "delete", "remove", "borrar", "supprimer", "loschen"]
-PAYMENT_WORDS = ["betaling", "payment", "payer", "pagamento", "pago", "zahlung"]
+PAYMENT_WORDS = ["betaling", "payment", "payer", "pagamento", "pago", "zahlung", "innbetaling"]
 
 ENTITY_MAP = {
     "employee": ["ansatt", "employee", "empleado", "mitarbeiter", "employe"],
@@ -49,7 +50,7 @@ ENTITY_MAP = {
     "project": ["prosjekt", "project", "proyecto", "projekt", "projet"],
     "department": ["avdeling", "department", "departamento", "abteilung", "departement"],
     "invoice": ["faktura", "invoice", "factura", "rechnung", "facture"],
-    "order": ["ordre", "order", "pedido", "bestellung", "commande"],
+    "order": ["ordre", "bestilling", "order", "pedido", "bestellung", "commande"],
     "travelExpense": ["reiseregning", "travel expense", "expense report", "utlegg", "spesen"],
     "voucher": ["bilag", "voucher", "ledger", "journal"],
 }
@@ -93,7 +94,22 @@ def _extract_dates(prompt: str) -> List[str]:
 
 
 def _extract_amount(prompt: str) -> Optional[float]:
-    matches = NUMBER_RE.findall(prompt)
+    # Remove ISO dates (2026-04-01) and local dates (01.04.2026) so their
+    # numeric components are never mistaken for monetary amounts.
+    cleaned = ISO_DATE_RE.sub(" ", prompt)
+    cleaned = LOCAL_DATE_RE.sub(" ", cleaned)
+    # Remove numbers preceded by quantity keywords so "quantity 3" is skipped.
+    cleaned = re.sub(
+        r"(?:quantity|antall|count|stk|stykk|stykker)\s*[:=]?\s*\d+",
+        " ",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    # Try to find an amount with a currency marker first (e.g. "1500 kr").
+    currency_match = AMOUNT_RE.search(cleaned)
+    if currency_match:
+        return float(currency_match.group(1).replace(",", "."))
+    matches = NUMBER_RE.findall(cleaned)
     if not matches:
         return None
     return float(matches[-1].replace(",", "."))
@@ -161,6 +177,7 @@ def _extract_quantity(prompt: str, product_name: Optional[str]) -> int:
 
     generic_patterns = (
         r"(?:count|quantity|antall)\s*[:=]?\s*(\d+)",
+        r"(\d+)\s*(?:stk|stykk|stykker)\b",
         r"\bx\s*(\d+)\b",
     )
     for pattern in generic_patterns:
@@ -177,9 +194,11 @@ def _extract_quoted(prompt: str) -> Optional[str]:
 
 def _clean_name(value: str) -> str:
     value = re.sub(r"\(\s*org(?:anization)?\s*(?:no|number|nr)[^)]*\)", "", value, flags=re.IGNORECASE)
-    for marker in (" med ", " with ", " som ", " for ", " og ", " and ", ",", "."):
+    for marker in (" med ", " with ", " som ", " for ", " og ", " and ", " pris ", " price ", " til ", " per ", ",", "."):
         if marker in value:
             value = value.split(marker, 1)[0]
+    # Trim trailing bare numbers (likely prices/ids, not part of the name)
+    value = re.sub(r"\s+\d+[\s.,]*$", "", value)
     return value.strip(" .,:;")
 
 
@@ -527,7 +546,8 @@ class RuleFallbackPlanner:
         # ── DEPARTMENT ────────────────────────────────────────────────────────
         if entity == "department":
             name = _extract_named_entity(task_prompt, ENTITY_MAP["department"]) or _extract_quoted(task_prompt) or "Unknown Department"
-            payload = {"name": name}
+            dept_number = _extract_number_after(task_prompt, ENTITY_MAP["department"])
+            payload = {"name": name, "departmentNumber": str(dept_number) if dept_number else name[:10]}
             if "accounting" in normalized or "regnskap" in normalized:
                 payload["hasAccounting"] = True
             return TaskPlan(
