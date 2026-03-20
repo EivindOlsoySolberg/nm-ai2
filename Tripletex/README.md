@@ -86,6 +86,8 @@ Den nye kjernen dekker eksplisitt:
 - delete travel expense
 - delete voucher
 
+For en mer presis status over hva som er `Supported`, `Partial` og `Unsupported`, se [COVERAGE.md](C:\Users\47984\nm-ai2\Tripletex\COVERAGE.md).
+
 Planlaget stotter ogsa multi-step linking, for eksempel:
 
 - `ensure customer`
@@ -117,6 +119,8 @@ Kjor:
 ```powershell
 pytest
 ```
+
+Na-varende lokal teststatus er `50 passed`.
 
 ## Lokale fixture-kall
 
