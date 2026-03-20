@@ -21,3 +21,8 @@ htmlcov/
 # IDEs
 .vscode/
 .idea/
+
+# Locked temp leftovers from removed game folders
+Astar Island/local_pytest_tmp/
+NorgesGruppen Data/.tmp/
+Tripletex/pytest-cache-files-*/
