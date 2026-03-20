@@ -25,6 +25,12 @@ ORG_NO_RE = re.compile(r"(?:org(?:anization)?\s*(?:no|number|nr)|orgnr)[\s.:]*([
 # Matches amounts that look monetary: number optionally followed by currency symbol/word
 AMOUNT_RE = re.compile(r"(\d+(?:[.,]\d{1,2})?)\s*(?:kr|nok|eur|usd|gbp)?", re.IGNORECASE)
 
+ROLE_MAP = {
+    "kontoadministrator": 1,
+    "account administrator": 1,
+    "account manager": 1,
+}
+
 CREATE_WORDS = [
     "opprett",
     "registrer",
@@ -168,6 +174,13 @@ def _extract_quantity(prompt: str, product_name: Optional[str]) -> int:
         if match:
             return max(1, int(match.group(1)))
     return 1
+
+
+def _extract_employee_user_type(normalized_prompt: str) -> Optional[int]:
+    for phrase, user_type in ROLE_MAP.items():
+        if phrase in normalized_prompt:
+            return user_type
+    return None
 
 
 def _extract_quoted(prompt: str) -> Optional[str]:
@@ -395,6 +408,9 @@ class RuleFallbackPlanner:
                 payload["email"] = email
             if phone:
                 payload["mobilePhoneNumber"] = phone
+            user_type = _extract_employee_user_type(normalized)
+            if user_type is not None:
+                payload["userType"] = user_type
             return TaskPlan(
                 task_type=TaskType.CREATE_EMPLOYEE,
                 summary="Create employee",

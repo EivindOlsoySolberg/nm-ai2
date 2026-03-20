@@ -89,6 +89,19 @@ def test_solve_employee_flow() -> None:
     app.dependency_overrides.clear()
 
 
+def test_solve_employee_flow_includes_account_admin_user_type() -> None:
+    call_log = []
+    settings.openai_api_key = None
+    app.dependency_overrides[get_client_transport] = lambda: build_transport(call_log)
+    client = TestClient(app)
+
+    _post_solve(client, "Opprett en ansatt med navn Ola Nordmann og e-post ola@example.org. Han skal være kontoadministrator.")
+
+    employee_post = next(entry for entry in call_log if entry["method"] == "POST" and entry["path"] == "/v2/employee")
+    assert employee_post["json"]["userType"] == 1
+    app.dependency_overrides.clear()
+
+
 def test_solve_invoice_flow() -> None:
     call_log = []
     settings.openai_api_key = None

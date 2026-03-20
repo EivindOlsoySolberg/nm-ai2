@@ -14,6 +14,16 @@ def test_employee_prompt_maps_to_create_employee_plan() -> None:
     assert plan.steps[0].payload["firstName"] == "Ola"
 
 
+def test_employee_prompt_maps_account_admin_role_to_user_type() -> None:
+    plan = RuleFallbackPlanner().build_plan(
+        "Opprett en ansatt med navn Ola Nordmann og e-post ola@example.org. Han skal være kontoadministrator.",
+        [],
+    )
+
+    assert plan.task_type == TaskType.CREATE_EMPLOYEE
+    assert plan.steps[0].payload["userType"] == 1
+
+
 def test_invoice_prompt_builds_linked_multi_step_plan() -> None:
     plan = RuleFallbackPlanner().build_plan(
         'Create invoice for customer "Acme AS" with product "Consulting" 1500',
