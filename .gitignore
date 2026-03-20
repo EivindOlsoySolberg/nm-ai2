@@ -21,3 +21,11 @@ htmlcov/
 # IDEs
 .vscode/
 .idea/
+
+# Egg-info
+*.egg-info/
+
+# Locked temp leftovers from removed game folders
+Astar Island/local_pytest_tmp/
+NorgesGruppen Data/.tmp/
+Tripletex/pytest-cache-files-*/
