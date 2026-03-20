@@ -245,6 +245,8 @@ class ExecutionEngine:
             response=response,
         )
 
+    _MAX_STEP_RETRIES = 1
+
     def _execute_step(self, client: TripletexClient, step: PlanStep, context: ExecutionContext) -> ExecutionStepReport:
         if step.action == PlanAction.ENSURE_ENTITY:
             return self._ensure_entity(client, step, context)
@@ -262,13 +264,19 @@ class ExecutionEngine:
         context = ExecutionContext()
         report = ExecutionReport(task_type=plan.task_type)
         for step in plan.steps:
-            try:
-                step_report = self._execute_step(client, step, context)
-            except TripletexApiError as exc:
-                if exc.retryable:
+            last_error: Optional[TripletexApiError] = None
+            step_report: Optional[ExecutionStepReport] = None
+            for attempt in range(1, self._MAX_STEP_RETRIES + 2):
+                try:
                     step_report = self._execute_step(client, step, context)
-                else:
-                    raise
+                    break
+                except TripletexApiError as exc:
+                    last_error = exc
+                    if not exc.retryable or attempt > self._MAX_STEP_RETRIES:
+                        raise
+
+            if step_report is None:
+                raise last_error  # type: ignore[misc]
 
             if self._verifier.should_verify(step, plan.verification_mode):
                 step_report.verified = self._verifier.verify(client, step, step_report)
