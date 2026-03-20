@@ -26,3 +26,4 @@ htmlcov/
 Astar Island/local_pytest_tmp/
 NorgesGruppen Data/.tmp/
 Tripletex/pytest-cache-files-*/
+*.egg-info/

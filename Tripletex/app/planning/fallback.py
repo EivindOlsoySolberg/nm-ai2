@@ -45,18 +45,18 @@ CREATE_WORDS = [
     "creer",
 ]
 UPDATE_WORDS = ["oppdater", "endre", "set", "update", "actualizar", "aktualisieren", "mettre"]
-DELETE_WORDS = ["slett", "fjern", "delete", "remove", "borrar", "supprimer", "loschen"]
-PAYMENT_WORDS = ["betaling", "payment", "payer", "pagamento", "pago", "zahlung"]
+DELETE_WORDS = ["slett", "fjern", "delete", "remove", "borrar", "supprimer", "loschen", "losch"]
+PAYMENT_WORDS = ["betaling", "payment", "payer", "pagamento", "pago", "zahlung", "innbetaling"]
 
 ENTITY_MAP = {
-    "employee": ["ansatt", "employee", "empleado", "mitarbeiter", "employe"],
+    "employee": ["ansatt", "tilsett", "employee", "empleado", "mitarbeiter", "employe"],
     "customer": ["kunde", "customer", "cliente", "client"],
     "product": ["produkt", "product", "producto", "produto"],
     "project": ["prosjekt", "project", "proyecto", "projekt", "projet"],
     "department": ["avdeling", "department", "departamento", "abteilung", "departement"],
     "invoice": ["faktura", "invoice", "factura", "rechnung", "facture"],
-    "order": ["ordre", "order", "pedido", "bestellung", "commande"],
-    "travelExpense": ["reiseregning", "travel expense", "expense report", "utlegg", "spesen"],
+    "order": ["ordre", "bestilling", "order", "pedido", "bestellung", "commande"],
+    "travelExpense": ["reiseregning", "travel expense", "expense report", "utlegg", "spesen", "reisekostnad"],
     "voucher": ["bilag", "voucher", "ledger", "journal"],
 }
 
@@ -67,7 +67,7 @@ def _normalize(text: str) -> str:
 
 
 def _contains_any(text: str, words: List[str]) -> bool:
-    return any(word in text for word in words)
+    return any(re.search(r"(?:^|\W)" + re.escape(word) + r"(?:\W|$)", text) for word in words)
 
 
 def _extract_email(prompt: str) -> Optional[str]:
@@ -99,7 +99,20 @@ def _extract_dates(prompt: str) -> List[str]:
 
 
 def _extract_amount(prompt: str) -> Optional[float]:
-    matches = NUMBER_RE.findall(prompt)
+    # Strip ISO dates (e.g. 2026-04-01) and local dates (01.04.2026) so their
+    # numeric components are never mistaken for monetary amounts.
+    cleaned = ISO_DATE_RE.sub("", prompt)
+    cleaned = LOCAL_DATE_RE.sub("", cleaned)
+    # Strip organisation-number patterns so 9-digit org numbers are ignored.
+    cleaned = ORG_NO_RE.sub("", cleaned)
+    # Strip quantity/count expressions so "quantity 3" doesn't override price.
+    cleaned = re.sub(
+        r"(?:count|quantity|antall|mengde|anzahl|x)\s*[:=]?\s*\d+",
+        "",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    matches = NUMBER_RE.findall(cleaned)
     if not matches:
         return None
     return float(matches[-1].replace(",", "."))
@@ -214,12 +227,27 @@ def _extract_person_name(prompt: str) -> Optional[str]:
 
 
 def _extract_project_manager(task_prompt: str, email: Optional[str]) -> Optional[Dict[str, object]]:
-    if "project manager" not in _normalize(task_prompt) and "prosjektleder" not in _normalize(task_prompt):
+    normalized = _normalize(task_prompt)
+    pm_keywords = ["project manager", "prosjektleder"]
+    pm_pos: Optional[int] = None
+    for kw in pm_keywords:
+        idx = normalized.find(kw)
+        if idx != -1:
+            pm_pos = idx
+            break
+
+    if pm_pos is None:
         return None
 
-    manager_email = email
-    if manager_email:
-        return {"email": manager_email}
+    # Pick the first email that appears AFTER the PM keyword so a customer
+    # email earlier in the prompt is not mistaken for the PM email.
+    all_emails = list(EMAIL_RE.finditer(task_prompt))
+    after_pm = [m for m in all_emails if m.start() > pm_pos]
+    if after_pm:
+        return {"email": after_pm[0].group(0)}
+
+    if email:
+        return {"email": email}
 
     manager_name = _extract_named_entity(task_prompt, ["project manager", "prosjektleder", "manager"])
     if manager_name:
