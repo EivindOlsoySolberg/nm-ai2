@@ -245,22 +245,38 @@ class ExecutionEngine:
             response=response,
         )
 
+    _MAX_STEP_RETRIES = 1
+
+    def _execute_step(self, client: TripletexClient, step: PlanStep, context: ExecutionContext) -> ExecutionStepReport:
+        if step.action == PlanAction.ENSURE_ENTITY:
+            return self._ensure_entity(client, step, context)
+        if step.action == PlanAction.CREATE_ENTITY:
+            return self._create_write_step(client, step, context)
+        if step.action == PlanAction.UPDATE_ENTITY:
+            return self._update_entity(client, step, context)
+        if step.action == PlanAction.DELETE_ENTITY:
+            return self._delete_entity(client, step, context)
+        if step.action in {PlanAction.CREATE_ORDER, PlanAction.CREATE_INVOICE, PlanAction.CREATE_VOUCHER}:
+            return self._create_write_step(client, step, context)
+        raise TripletexApiError(500, "Unsupported plan action {0}".format(step.action.value))
+
     def execute(self, client: TripletexClient, plan: TaskPlan) -> ExecutionReport:
         context = ExecutionContext()
         report = ExecutionReport(task_type=plan.task_type)
         for step in plan.steps:
-            if step.action == PlanAction.ENSURE_ENTITY:
-                step_report = self._ensure_entity(client, step, context)
-            elif step.action == PlanAction.CREATE_ENTITY:
-                step_report = self._create_write_step(client, step, context)
-            elif step.action == PlanAction.UPDATE_ENTITY:
-                step_report = self._update_entity(client, step, context)
-            elif step.action == PlanAction.DELETE_ENTITY:
-                step_report = self._delete_entity(client, step, context)
-            elif step.action in {PlanAction.CREATE_ORDER, PlanAction.CREATE_INVOICE, PlanAction.CREATE_VOUCHER}:
-                step_report = self._create_write_step(client, step, context)
-            else:
-                raise TripletexApiError(500, "Unsupported plan action {0}".format(step.action.value))
+            last_error: Optional[TripletexApiError] = None
+            step_report: Optional[ExecutionStepReport] = None
+            for attempt in range(1, self._MAX_STEP_RETRIES + 2):
+                try:
+                    step_report = self._execute_step(client, step, context)
+                    break
+                except TripletexApiError as exc:
+                    last_error = exc
+                    if not exc.retryable or attempt > self._MAX_STEP_RETRIES:
+                        raise
+
+            if step_report is None:
+                raise last_error  # type: ignore[misc]
 
             if self._verifier.should_verify(step, plan.verification_mode):
                 step_report.verified = self._verifier.verify(client, step, step_report)

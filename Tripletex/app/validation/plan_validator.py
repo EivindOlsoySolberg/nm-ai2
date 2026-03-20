@@ -1,7 +1,7 @@
-from typing import Set
+from typing import Dict, List, Set
 
 from app.domain.errors import PlanValidationError
-from app.domain.models import PlanAction, ResourceType, TaskPlan
+from app.domain.models import PlanAction, PlanStep, ResourceType, TaskPlan
 
 
 ACTION_RESOURCE_RULES = {
@@ -36,8 +36,45 @@ ACTION_RESOURCE_RULES = {
 }
 
 
+def _detect_cycles(steps: List[PlanStep]) -> None:
+    """Raise PlanValidationError if the dependency graph contains a cycle."""
+    adjacency: Dict[str, List[str]] = {step.id: list(step.depends_on) for step in steps}
+    visited: Set[str] = set()
+    in_stack: Set[str] = set()
+
+    def _dfs(node: str) -> None:
+        visited.add(node)
+        in_stack.add(node)
+        for neighbour in adjacency.get(node, []):
+            if neighbour in in_stack:
+                raise PlanValidationError(
+                    "Dependency cycle detected involving step {0}".format(neighbour)
+                )
+            if neighbour not in visited:
+                _dfs(neighbour)
+        in_stack.discard(node)
+
+    for step_id in adjacency:
+        if step_id not in visited:
+            _dfs(step_id)
+
+
+def _find_ref_strings(value: object) -> Set[str]:
+    """Collect all ``ref:<alias>`` strings from a nested dict/list payload."""
+    refs: Set[str] = set()
+    if isinstance(value, str) and value.startswith("ref:"):
+        refs.add(value.split(":", 1)[1])
+    elif isinstance(value, dict):
+        for item in value.values():
+            refs.update(_find_ref_strings(item))
+    elif isinstance(value, list):
+        for item in value:
+            refs.update(_find_ref_strings(item))
+    return refs
+
+
 class PlanValidator:
-    """Validates structure and supported action/resource combinations."""
+    """Validates structure, action/resource combinations, and dependency graph."""
 
     def validate(self, plan: TaskPlan) -> TaskPlan:
         step_ids: Set[str] = set()
@@ -81,6 +118,17 @@ class PlanValidator:
                 if dependency not in step_ids:
                     raise PlanValidationError(
                         "Step {0} depends on unknown step {1}".format(step.id, dependency)
+                    )
+
+        _detect_cycles(plan.steps)
+
+        for step in plan.steps:
+            refs = _find_ref_strings(step.payload)
+            refs.update(_find_ref_strings(step.lookup))
+            for alias in refs:
+                if alias not in step_ids:
+                    raise PlanValidationError(
+                        "Step {0} references unknown alias ref:{1}".format(step.id, alias)
                     )
 
         return plan
