@@ -28,6 +28,7 @@ app/validation/result_verifier.py
 tests/__init__.py
 tests/test_execution_engine.py
 tests/test_fallback_planner.py
+tests/test_plan_validator.py
 tests/test_project_manager_precheck.py
 tests/test_solve_endpoint.py
 tripletex_agent.egg-info/PKG-INFO
