@@ -15,6 +15,8 @@ def build_transport(call_log: list) -> httpx.MockTransport:
             return httpx.Response(200, json={"values": []})
         if request.method == "GET" and request.url.path == "/v2/product":
             return httpx.Response(200, json={"values": []})
+        if request.method == "GET" and request.url.path == "/v2/employee":
+            return httpx.Response(200, json={"values": [{"id": 8001, "firstName": "Kari", "lastName": "Nordmann"}]})
 
         if request.method == "POST" and request.url.path == "/v2/customer":
             return httpx.Response(200, json={"value": {"id": 2001}})
@@ -31,6 +33,11 @@ def build_transport(call_log: list) -> httpx.MockTransport:
         if request.method == "POST" and request.url.path == "/v2/employee":
             payload = json.loads(request.content.decode("utf-8"))
             return httpx.Response(200, json={"value": {"id": 1001, **payload}})
+
+        if request.method == "PUT":
+            return httpx.Response(200, json={"value": {"id": 9001}})
+        if request.method == "DELETE":
+            return httpx.Response(200, json={})
 
         return httpx.Response(404, json={"error": {"message": "not found"}})
 
@@ -120,6 +127,37 @@ def test_solve_project_flow() -> None:
         ("POST", "/v2/customer"),
         ("POST", "/v2/project"),
     ]
+    app.dependency_overrides.clear()
+
+
+def test_solve_delete_employee_flow() -> None:
+    """Deleting an employee should perform a GET lookup then DELETE."""
+    call_log = []
+    settings.openai_api_key = None
+    app.dependency_overrides[get_client_transport] = lambda: build_transport(call_log)
+    client = TestClient(app)
+
+    _post_solve(client, "Slett ansatt Kari Nordmann")
+
+    methods_and_paths = [(e["method"], e["path"]) for e in call_log]
+    assert ("GET", "/v2/employee") in methods_and_paths
+    assert ("DELETE", "/v2/employee/8001") in methods_and_paths
+    app.dependency_overrides.clear()
+
+
+def test_solve_order_flow() -> None:
+    """Creating an order should ensure customer and product then POST order."""
+    call_log = []
+    settings.openai_api_key = None
+    app.dependency_overrides[get_client_transport] = lambda: build_transport(call_log)
+    client = TestClient(app)
+
+    _post_solve(client, 'Create order for customer "Big Corp" with product "Widget" 200')
+
+    methods_and_paths = [(e["method"], e["path"]) for e in call_log]
+    assert ("GET", "/v2/customer") in methods_and_paths
+    assert ("GET", "/v2/product") in methods_and_paths
+    assert ("POST", "/v2/order") in methods_and_paths
     app.dependency_overrides.clear()
 
 

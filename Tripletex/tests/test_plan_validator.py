@@ -178,3 +178,136 @@ class TestStepLevelRetry:
             ExecutionEngine(verifier=ExecutionVerifier()).execute(client, plan)
         assert exc_info.value.status_code == 422
         client.close()
+
+
+class TestExpandedActionResourceRules:
+    def test_update_entity_accepted_for_project(self) -> None:
+        plan = TaskPlan(
+            task_type=TaskType.UPDATE_PROJECT,
+            summary="Update project",
+            steps=[
+                PlanStep(
+                    id="project_update",
+                    action=PlanAction.UPDATE_ENTITY,
+                    resource=ResourceType.PROJECT,
+                    lookup={"name": "My Project"},
+                    payload={"name": "My Project"},
+                ),
+            ],
+        )
+        validated = PlanValidator().validate(plan)
+        assert len(validated.steps) == 1
+
+    def test_update_entity_accepted_for_product(self) -> None:
+        plan = TaskPlan(
+            task_type=TaskType.UPDATE_PRODUCT,
+            summary="Update product",
+            steps=[
+                PlanStep(
+                    id="product_update",
+                    action=PlanAction.UPDATE_ENTITY,
+                    resource=ResourceType.PRODUCT,
+                    lookup={"name": "Widget"},
+                    payload={"priceExcludingVatCurrency": 500.0},
+                ),
+            ],
+        )
+        validated = PlanValidator().validate(plan)
+        assert len(validated.steps) == 1
+
+    def test_update_entity_accepted_for_department(self) -> None:
+        plan = TaskPlan(
+            task_type=TaskType.UPDATE_DEPARTMENT,
+            summary="Update department",
+            steps=[
+                PlanStep(
+                    id="dept_update",
+                    action=PlanAction.UPDATE_ENTITY,
+                    resource=ResourceType.DEPARTMENT,
+                    lookup={"name": "Sales"},
+                    payload={"hasAccounting": True},
+                ),
+            ],
+        )
+        validated = PlanValidator().validate(plan)
+        assert len(validated.steps) == 1
+
+    def test_delete_entity_accepted_for_employee(self) -> None:
+        plan = TaskPlan(
+            task_type=TaskType.DELETE_EMPLOYEE,
+            summary="Delete employee",
+            steps=[
+                PlanStep(
+                    id="employee_delete",
+                    action=PlanAction.DELETE_ENTITY,
+                    resource=ResourceType.EMPLOYEE,
+                    lookup={"firstName": "Kari", "lastName": "Nordmann"},
+                ),
+            ],
+        )
+        validated = PlanValidator().validate(plan)
+        assert len(validated.steps) == 1
+
+    def test_delete_entity_accepted_for_customer(self) -> None:
+        plan = TaskPlan(
+            task_type=TaskType.DELETE_CUSTOMER,
+            summary="Delete customer",
+            steps=[
+                PlanStep(
+                    id="customer_delete",
+                    action=PlanAction.DELETE_ENTITY,
+                    resource=ResourceType.CUSTOMER,
+                    lookup={"name": "Oakwood Ltd"},
+                ),
+            ],
+        )
+        validated = PlanValidator().validate(plan)
+        assert len(validated.steps) == 1
+
+    def test_delete_entity_accepted_for_project(self) -> None:
+        plan = TaskPlan(
+            task_type=TaskType.DELETE_PROJECT,
+            summary="Delete project",
+            steps=[
+                PlanStep(
+                    id="project_delete",
+                    action=PlanAction.DELETE_ENTITY,
+                    resource=ResourceType.PROJECT,
+                    lookup={"name": "Old Project"},
+                ),
+            ],
+        )
+        validated = PlanValidator().validate(plan)
+        assert len(validated.steps) == 1
+
+    def test_delete_entity_accepted_for_invoice(self) -> None:
+        plan = TaskPlan(
+            task_type=TaskType.DELETE_INVOICE,
+            summary="Delete invoice",
+            steps=[
+                PlanStep(
+                    id="invoice_delete",
+                    action=PlanAction.DELETE_ENTITY,
+                    resource=ResourceType.INVOICE,
+                    lookup={"id": 77},
+                ),
+            ],
+        )
+        validated = PlanValidator().validate(plan)
+        assert len(validated.steps) == 1
+
+    def test_delete_entity_accepted_for_order(self) -> None:
+        plan = TaskPlan(
+            task_type=TaskType.DELETE_ORDER,
+            summary="Delete order",
+            steps=[
+                PlanStep(
+                    id="order_delete",
+                    action=PlanAction.DELETE_ENTITY,
+                    resource=ResourceType.ORDER,
+                    lookup={"id": 33},
+                ),
+            ],
+        )
+        validated = PlanValidator().validate(plan)
+        assert len(validated.steps) == 1
