@@ -130,18 +130,20 @@ def test_solve_project_flow() -> None:
     app.dependency_overrides.clear()
 
 
-def test_solve_delete_employee_flow() -> None:
-    """Deleting an employee should perform a GET lookup then DELETE."""
+def test_solve_unsupported_delete_employee_skips_execution() -> None:
     call_log = []
     settings.openai_api_key = None
     app.dependency_overrides[get_client_transport] = lambda: build_transport(call_log)
     client = TestClient(app)
 
-    _post_solve(client, "Slett ansatt Kari Nordmann")
+    response = client.post(
+        "/solve",
+        json=_build_request("Slett ansatt Kari Nordmann"),
+    )
 
-    methods_and_paths = [(e["method"], e["path"]) for e in call_log]
-    assert ("GET", "/v2/employee") in methods_and_paths
-    assert ("DELETE", "/v2/employee/8001") in methods_and_paths
+    assert response.status_code == 200
+    assert response.json() == {"status": "completed"}
+    assert call_log == []
     app.dependency_overrides.clear()
 
 

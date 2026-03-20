@@ -24,19 +24,9 @@ ACTION_RESOURCE_RULES = {
     PlanAction.UPDATE_ENTITY: {
         ResourceType.EMPLOYEE,
         ResourceType.CUSTOMER,
-        ResourceType.PRODUCT,
-        ResourceType.PROJECT,
-        ResourceType.DEPARTMENT,
         ResourceType.TRAVEL_EXPENSE,
     },
     PlanAction.DELETE_ENTITY: {
-        ResourceType.EMPLOYEE,
-        ResourceType.CUSTOMER,
-        ResourceType.PRODUCT,
-        ResourceType.PROJECT,
-        ResourceType.DEPARTMENT,
-        ResourceType.ORDER,
-        ResourceType.INVOICE,
         ResourceType.TRAVEL_EXPENSE,
         ResourceType.VOUCHER,
     },
@@ -88,10 +78,12 @@ class PlanValidator:
 
     def validate(self, plan: TaskPlan) -> TaskPlan:
         step_ids: Set[str] = set()
-        for step in plan.steps:
+        step_order: Dict[str, int] = {}
+        for index, step in enumerate(plan.steps):
             if step.id in step_ids:
                 raise PlanValidationError("Duplicate step id: {0}".format(step.id))
             step_ids.add(step.id)
+            step_order[step.id] = index
 
             allowed_resources = ACTION_RESOURCE_RULES.get(step.action, set())
             if step.resource not in allowed_resources:
@@ -139,6 +131,14 @@ class PlanValidator:
                 if alias not in step_ids:
                     raise PlanValidationError(
                         "Step {0} references unknown alias ref:{1}".format(step.id, alias)
+                    )
+                if step_order[alias] >= step_order[step.id]:
+                    raise PlanValidationError(
+                        "Step {0} references ref:{1} before it is available".format(step.id, alias)
+                    )
+                if alias not in step.depends_on:
+                    raise PlanValidationError(
+                        "Step {0} must depend on ref:{1}".format(step.id, alias)
                     )
 
         return plan

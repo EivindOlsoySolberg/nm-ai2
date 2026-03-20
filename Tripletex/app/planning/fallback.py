@@ -232,14 +232,16 @@ def _entity_from_prompt(normalized_prompt: str) -> Optional[str]:
     if _contains_any(normalized_prompt, PAYMENT_WORDS):
         return "payment"
 
-    # Find the position of the first action verb so we can anchor entity search
+    # Find the earliest action verb in the prompt so we can anchor entity search
     action_pos = 0
+    earliest_action_pos: Optional[int] = None
     all_action_words = CREATE_WORDS + UPDATE_WORDS + DELETE_WORDS
     for word in all_action_words:
         idx = normalized_prompt.find(word)
-        if idx != -1:
-            action_pos = idx
-            break
+        if idx != -1 and (earliest_action_pos is None or idx < earliest_action_pos):
+            earliest_action_pos = idx
+    if earliest_action_pos is not None:
+        action_pos = earliest_action_pos
 
     # Return the entity whose keyword appears earliest in the prompt after
     # the action verb.  This handles "create employee John for project X"
@@ -310,27 +312,28 @@ class RuleFallbackPlanner:
         amount = _extract_amount(task_prompt)
         org_number = _extract_org_number(task_prompt)
 
-        # ── EMPLOYEE ────────────────────────────────────────────────────────
-        if entity == "employee" and _contains_any(normalized, DELETE_WORDS):
-            full_name = _extract_person_name(task_prompt)
-            first_name, last_name = _split_name(full_name, email)
-            lookup: Dict[str, object] = {"firstName": first_name, "lastName": last_name}
-            if email:
-                lookup["email"] = email
+        supported_delete_entities = {"travelExpense", "voucher"}
+        supported_update_entities = {"employee", "customer", "travelExpense"}
+
+        if _contains_any(normalized, DELETE_WORDS) and entity not in supported_delete_entities:
             return TaskPlan(
-                task_type=TaskType.DELETE_EMPLOYEE,
-                summary="Delete employee",
-                confidence=0.66,
-                steps=[
-                    _step(
-                        "employee_delete",
-                        PlanAction.DELETE_ENTITY,
-                        ResourceType.EMPLOYEE,
-                        lookup=lookup,
-                    )
-                ],
+                task_type=TaskType.UNSUPPORTED,
+                summary="Unsupported task",
+                confidence=0.0,
+                verification_mode=VerificationMode.NONE,
+                notes=["Fallback planner does not support delete for this Tripletex resource."],
             )
 
+        if _contains_any(normalized, UPDATE_WORDS) and entity not in supported_update_entities:
+            return TaskPlan(
+                task_type=TaskType.UNSUPPORTED,
+                summary="Unsupported task",
+                confidence=0.0,
+                verification_mode=VerificationMode.NONE,
+                notes=["Fallback planner does not support update for this Tripletex resource."],
+            )
+
+        # ── EMPLOYEE ────────────────────────────────────────────────────────
         if entity == "employee" and _contains_any(normalized, UPDATE_WORDS):
             full_name = _extract_person_name(task_prompt)
             first_name, last_name = _split_name(full_name, email)
@@ -379,25 +382,6 @@ class RuleFallbackPlanner:
             )
 
         # ── CUSTOMER ─────────────────────────────────────────────────────────
-        if entity == "customer" and _contains_any(normalized, DELETE_WORDS):
-            name = _extract_customer_name(task_prompt) or _extract_quoted(task_prompt) or "Unknown Customer"
-            lookup = {"name": name}
-            if org_number:
-                lookup["organizationNumber"] = org_number
-            return TaskPlan(
-                task_type=TaskType.DELETE_CUSTOMER,
-                summary="Delete customer",
-                confidence=0.64,
-                steps=[
-                    _step(
-                        "customer_delete",
-                        PlanAction.DELETE_ENTITY,
-                        ResourceType.CUSTOMER,
-                        lookup=lookup,
-                    )
-                ],
-            )
-
         if entity == "customer" and _contains_any(normalized, UPDATE_WORDS):
             name = _extract_customer_name(task_prompt) or _extract_quoted(task_prompt) or "Unknown Customer"
             lookup = {"name": name}
@@ -447,29 +431,6 @@ class RuleFallbackPlanner:
             )
 
         # ── PRODUCT ──────────────────────────────────────────────────────────
-        if entity == "product" and _contains_any(normalized, UPDATE_WORDS):
-            name = _extract_named_entity(task_prompt, ENTITY_MAP["product"]) or _extract_quoted(task_prompt) or "Unknown Product"
-            lookup = {"name": name}
-            payload = {}
-            if amount is not None:
-                payload["priceExcludingVatCurrency"] = amount
-            if not payload:
-                payload["name"] = name
-            return TaskPlan(
-                task_type=TaskType.UPDATE_PRODUCT,
-                summary="Update product",
-                confidence=0.62,
-                steps=[
-                    _step(
-                        "product_update",
-                        PlanAction.UPDATE_ENTITY,
-                        ResourceType.PRODUCT,
-                        lookup=lookup,
-                        payload=payload,
-                    )
-                ],
-            )
-
         if entity == "product":
             name = _extract_named_entity(task_prompt, ENTITY_MAP["product"]) or _extract_quoted(task_prompt) or "Unknown Product"
             payload = {"name": name}
@@ -490,55 +451,6 @@ class RuleFallbackPlanner:
             )
 
         # ── PROJECT ──────────────────────────────────────────────────────────
-        if entity == "project" and _contains_any(normalized, DELETE_WORDS):
-            project_name = _extract_named_entity(task_prompt, ENTITY_MAP["project"]) or _extract_quoted(task_prompt)
-            project_id = _extract_number_after(task_prompt, ENTITY_MAP["project"])
-            if project_id:
-                lookup = {"id": project_id}
-            elif project_name:
-                lookup = {"name": project_name}
-            else:
-                lookup = {}
-            return TaskPlan(
-                task_type=TaskType.DELETE_PROJECT,
-                summary="Delete project",
-                confidence=0.63,
-                steps=[
-                    _step(
-                        "project_delete",
-                        PlanAction.DELETE_ENTITY,
-                        ResourceType.PROJECT,
-                        lookup=lookup,
-                    )
-                ],
-            )
-
-        if entity == "project" and _contains_any(normalized, UPDATE_WORDS):
-            project_name = _extract_named_entity(task_prompt, ENTITY_MAP["project"]) or _extract_quoted(task_prompt) or "Unknown Project"
-            lookup = {"name": project_name}
-            payload = {}
-            if observed_date != today:
-                payload["startDate"] = observed_date
-            project_manager = _extract_project_manager(task_prompt, email)
-            if project_manager:
-                payload["projectManager"] = project_manager
-            if not payload:
-                payload["name"] = project_name
-            return TaskPlan(
-                task_type=TaskType.UPDATE_PROJECT,
-                summary="Update project",
-                confidence=0.62,
-                steps=[
-                    _step(
-                        "project_update",
-                        PlanAction.UPDATE_ENTITY,
-                        ResourceType.PROJECT,
-                        lookup=lookup,
-                        payload=payload,
-                    )
-                ],
-            )
-
         if entity == "project":
             project_name = _extract_named_entity(task_prompt, ENTITY_MAP["project"]) or _extract_quoted(task_prompt) or "Unknown Project"
             customer_name = _extract_customer_name(task_prompt)
@@ -584,29 +496,6 @@ class RuleFallbackPlanner:
             )
 
         # ── DEPARTMENT ────────────────────────────────────────────────────────
-        if entity == "department" and _contains_any(normalized, UPDATE_WORDS):
-            name = _extract_named_entity(task_prompt, ENTITY_MAP["department"]) or _extract_quoted(task_prompt) or "Unknown Department"
-            lookup = {"name": name}
-            payload = {}
-            if "accounting" in normalized or "regnskap" in normalized:
-                payload["hasAccounting"] = True
-            if not payload:
-                payload["name"] = name
-            return TaskPlan(
-                task_type=TaskType.UPDATE_DEPARTMENT,
-                summary="Update department",
-                confidence=0.62,
-                steps=[
-                    _step(
-                        "department_update",
-                        PlanAction.UPDATE_ENTITY,
-                        ResourceType.DEPARTMENT,
-                        lookup=lookup,
-                        payload=payload,
-                    )
-                ],
-            )
-
         if entity == "department":
             name = _extract_named_entity(task_prompt, ENTITY_MAP["department"]) or _extract_quoted(task_prompt) or "Unknown Department"
             payload = {"name": name}
@@ -723,38 +612,6 @@ class RuleFallbackPlanner:
             )
 
         # ── ORDER / INVOICE ───────────────────────────────────────────────────
-        if entity == "invoice" and _contains_any(normalized, DELETE_WORDS):
-            invoice_id = _extract_number_after(task_prompt, ENTITY_MAP["invoice"]) or int(amount or 0)
-            return TaskPlan(
-                task_type=TaskType.DELETE_INVOICE,
-                summary="Delete invoice",
-                confidence=0.63,
-                steps=[
-                    _step(
-                        "invoice_delete",
-                        PlanAction.DELETE_ENTITY,
-                        ResourceType.INVOICE,
-                        lookup={"id": invoice_id} if invoice_id else {},
-                    )
-                ],
-            )
-
-        if entity == "order" and _contains_any(normalized, DELETE_WORDS):
-            order_id = _extract_number_after(task_prompt, ENTITY_MAP["order"]) or int(amount or 0)
-            return TaskPlan(
-                task_type=TaskType.DELETE_ORDER,
-                summary="Delete order",
-                confidence=0.63,
-                steps=[
-                    _step(
-                        "order_delete",
-                        PlanAction.DELETE_ENTITY,
-                        ResourceType.ORDER,
-                        lookup={"id": order_id} if order_id else {},
-                    )
-                ],
-            )
-
         if entity in {"order", "invoice"}:
             customer_name = _extract_named_entity(task_prompt, ENTITY_MAP["customer"]) or "Unknown Customer"
             product_name = _extract_named_entity(task_prompt, ENTITY_MAP["product"]) or "Generic Product"

@@ -113,6 +113,59 @@ class TestRefValidation:
         validated = PlanValidator().validate(plan)
         assert len(validated.steps) == 2
 
+    def test_rejects_ref_without_dependency_edge(self) -> None:
+        plan = TaskPlan(
+            task_type=TaskType.CREATE_ORDER,
+            summary="missing dependency",
+            steps=[
+                PlanStep(
+                    id="customer_main",
+                    action=PlanAction.ENSURE_ENTITY,
+                    resource=ResourceType.CUSTOMER,
+                    lookup={"name": "Acme"},
+                    payload={"name": "Acme", "isCustomer": True},
+                ),
+                PlanStep(
+                    id="order_main",
+                    action=PlanAction.CREATE_ORDER,
+                    resource=ResourceType.ORDER,
+                    payload={
+                        "customer": {"id": "ref:customer_main"},
+                        "orderDate": "2026-01-01",
+                    },
+                ),
+            ],
+        )
+        with pytest.raises(PlanValidationError, match="must depend on ref:customer_main"):
+            PlanValidator().validate(plan)
+
+    def test_rejects_forward_ref_even_if_step_exists(self) -> None:
+        plan = TaskPlan(
+            task_type=TaskType.CREATE_ORDER,
+            summary="forward ref",
+            steps=[
+                PlanStep(
+                    id="order_main",
+                    action=PlanAction.CREATE_ORDER,
+                    resource=ResourceType.ORDER,
+                    payload={
+                        "customer": {"id": "ref:customer_main"},
+                        "orderDate": "2026-01-01",
+                    },
+                    depends_on=["customer_main"],
+                ),
+                PlanStep(
+                    id="customer_main",
+                    action=PlanAction.ENSURE_ENTITY,
+                    resource=ResourceType.CUSTOMER,
+                    lookup={"name": "Acme"},
+                    payload={"name": "Acme", "isCustomer": True},
+                ),
+            ],
+        )
+        with pytest.raises(PlanValidationError, match="before it is available"):
+            PlanValidator().validate(plan)
+
 
 class TestStepLevelRetry:
     def test_retries_on_retryable_api_error(self) -> None:
@@ -181,7 +234,7 @@ class TestStepLevelRetry:
 
 
 class TestExpandedActionResourceRules:
-    def test_update_entity_accepted_for_project(self) -> None:
+    def test_update_entity_rejected_for_project(self) -> None:
         plan = TaskPlan(
             task_type=TaskType.UPDATE_PROJECT,
             summary="Update project",
@@ -195,10 +248,10 @@ class TestExpandedActionResourceRules:
                 ),
             ],
         )
-        validated = PlanValidator().validate(plan)
-        assert len(validated.steps) == 1
+        with pytest.raises(PlanValidationError, match="Unsupported action/resource combination"):
+            PlanValidator().validate(plan)
 
-    def test_update_entity_accepted_for_product(self) -> None:
+    def test_update_entity_rejected_for_product(self) -> None:
         plan = TaskPlan(
             task_type=TaskType.UPDATE_PRODUCT,
             summary="Update product",
@@ -212,10 +265,10 @@ class TestExpandedActionResourceRules:
                 ),
             ],
         )
-        validated = PlanValidator().validate(plan)
-        assert len(validated.steps) == 1
+        with pytest.raises(PlanValidationError, match="Unsupported action/resource combination"):
+            PlanValidator().validate(plan)
 
-    def test_update_entity_accepted_for_department(self) -> None:
+    def test_update_entity_rejected_for_department(self) -> None:
         plan = TaskPlan(
             task_type=TaskType.UPDATE_DEPARTMENT,
             summary="Update department",
@@ -229,10 +282,10 @@ class TestExpandedActionResourceRules:
                 ),
             ],
         )
-        validated = PlanValidator().validate(plan)
-        assert len(validated.steps) == 1
+        with pytest.raises(PlanValidationError, match="Unsupported action/resource combination"):
+            PlanValidator().validate(plan)
 
-    def test_delete_entity_accepted_for_employee(self) -> None:
+    def test_delete_entity_rejected_for_employee(self) -> None:
         plan = TaskPlan(
             task_type=TaskType.DELETE_EMPLOYEE,
             summary="Delete employee",
@@ -245,10 +298,10 @@ class TestExpandedActionResourceRules:
                 ),
             ],
         )
-        validated = PlanValidator().validate(plan)
-        assert len(validated.steps) == 1
+        with pytest.raises(PlanValidationError, match="Unsupported action/resource combination"):
+            PlanValidator().validate(plan)
 
-    def test_delete_entity_accepted_for_customer(self) -> None:
+    def test_delete_entity_rejected_for_customer(self) -> None:
         plan = TaskPlan(
             task_type=TaskType.DELETE_CUSTOMER,
             summary="Delete customer",
@@ -261,10 +314,10 @@ class TestExpandedActionResourceRules:
                 ),
             ],
         )
-        validated = PlanValidator().validate(plan)
-        assert len(validated.steps) == 1
+        with pytest.raises(PlanValidationError, match="Unsupported action/resource combination"):
+            PlanValidator().validate(plan)
 
-    def test_delete_entity_accepted_for_project(self) -> None:
+    def test_delete_entity_rejected_for_project(self) -> None:
         plan = TaskPlan(
             task_type=TaskType.DELETE_PROJECT,
             summary="Delete project",
@@ -277,10 +330,10 @@ class TestExpandedActionResourceRules:
                 ),
             ],
         )
-        validated = PlanValidator().validate(plan)
-        assert len(validated.steps) == 1
+        with pytest.raises(PlanValidationError, match="Unsupported action/resource combination"):
+            PlanValidator().validate(plan)
 
-    def test_delete_entity_accepted_for_invoice(self) -> None:
+    def test_delete_entity_rejected_for_invoice(self) -> None:
         plan = TaskPlan(
             task_type=TaskType.DELETE_INVOICE,
             summary="Delete invoice",
@@ -293,10 +346,10 @@ class TestExpandedActionResourceRules:
                 ),
             ],
         )
-        validated = PlanValidator().validate(plan)
-        assert len(validated.steps) == 1
+        with pytest.raises(PlanValidationError, match="Unsupported action/resource combination"):
+            PlanValidator().validate(plan)
 
-    def test_delete_entity_accepted_for_order(self) -> None:
+    def test_delete_entity_rejected_for_order(self) -> None:
         plan = TaskPlan(
             task_type=TaskType.DELETE_ORDER,
             summary="Delete order",
@@ -309,5 +362,5 @@ class TestExpandedActionResourceRules:
                 ),
             ],
         )
-        validated = PlanValidator().validate(plan)
-        assert len(validated.steps) == 1
+        with pytest.raises(PlanValidationError, match="Unsupported action/resource combination"):
+            PlanValidator().validate(plan)
