@@ -3,7 +3,9 @@ httpx<0.29,>=0.28
 pypdf<6.0,>=5.0
 pydantic<3.0,>=2.9
 pydantic-settings<3.0,>=2.6
+requests<3.0,>=2.32
 uvicorn<0.35,>=0.34
 
 [dev]
 pytest<9.0,>=8.3
+pytest-snapshot<1.0,>=0.9
